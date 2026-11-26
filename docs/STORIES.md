@@ -1,0 +1,390 @@
+# Barlist stories
+
+Источник: [BRIEF.md](BRIEF.md), [research/menubar-todo.md](research/menubar-todo.md). Приложения-образца нет. Колонка `Screens:` называет страницы snapshot-режима:
+`panel-tasks`, `panel-tasks-empty`, `panel-tasks-deep` (дерево 5 уровней), `panel-edit`, `panel-history`, `panel-history-search`, `panel-menu` (контекстное меню), `settings`.
+
+Метки проверки: `[snap]` снимок, `[unit]` юнит-тест, `[self]` self-test, `[manual]` человек должен попробовать сам.
+
+## M1 Core loop
+Итог: иконка в меню-баре открывает панель, в ней можно добавить, выполнить, переименовать и удалить задачу во «Входящих». Данные переживают перезапуск.
+
+### S-001 Открыть панель кликом по иконке в меню-баре
+As the user, I click the Barlist icon in the menu bar and a panel with my tasks opens under it; clicking elsewhere closes it.
+Screens: panel-tasks
+Acceptance:
+- [self] Приложение запускается без иконки в Dock и без главного окна (LSUIElement).
+- [snap] Иконка — template SF Symbol фиксированной ширины, в светлой и тёмной теме.
+- [self] Клик по иконке открывает панель шириной 360 pt под ней, повторный клик закрывает.
+- [manual] Клик в другое приложение закрывает панель, Esc тоже закрывает.
+- [self] Иконка на месте после sleep/wake и смены основного дисплея.
+UX:
+- Flow: клик по иконке в меню-баре -> панель под иконкой, фокус в поле «Новая задача» -> Esc, клик снаружи или повторный клик закрывают; ничего не теряется
+- Surface: панель NSPanel из меню-бара (инструмент, к которому возвращаются и смотрят на результат); меню из иконки не подходит, потому что дерево слишком сложно для меню (HIG)
+- States: первый запуск открывает «Входящие» с пустым состоянием из S-003; если данные не загрузились, внутри панели показан текст «Не удалось загрузить задачи. Перезапустите Barlist.» и кнопка «Завершить Barlist»
+- Words: подсказка иконки «Открыть Barlist (⌃⌥Space)»
+- Access: VoiceOver называет иконку «Barlist»; Esc закрывает; при Reduce Motion панель появляется без анимации сдвига
+Status: todo
+
+### S-002 Хранить задачи локально между запусками
+As the user, I quit and relaunch Barlist and all my tasks are still there in the same order.
+Depends: S-001
+Acceptance:
+- [unit] Модели Project, TaskItem, TaskEvent в SwiftData: связи опциональны, у полей есть значения по умолчанию, нет `.unique`.
+- [unit] Порядок задаётся `sortIndex` и сохраняется после перезапуска контейнера.
+- [self] Snapshot-режим заполняет хранилище seed-данными (только title, project, порядок, completedAt, deletedAt).
+Status: todo
+
+### S-003 Добавить задачу из поля ввода
+As the user, I type a title in the field at the top of the panel and press Return; the task appears at the top of the current list.
+Screens: panel-tasks, panel-tasks-empty
+Depends: S-002
+Acceptance:
+- [self] При открытии панели фокус сразу в поле ввода, печатать можно без клика.
+- [self] Return добавляет задачу и очищает поле, фокус остаётся в нём для следующей.
+- [unit] Пустая строка или одни пробелы задачу не создают.
+- [unit] Создание пишет TaskEvent `created`.
+- [snap] Пустой список показывает пустое состояние с подсказкой, как добавить первую задачу.
+UX:
+- Flow: открыть панель (клик или хоткей) -> поле «Новая задача» уже в фокусе -> ввести текст -> Return добавляет задачу сверху, поле очищено, фокус остаётся -> Esc очищает поле, второй Esc закрывает панель; ⌘Z отменяет добавление
+- Surface: поле в строке над списком (inline, добавляет одну строку в список на экране)
+- States: пусто: значок галочки, «Задач нет» и «Напишите задачу в поле выше и нажмите Return»; пустой ввод: Return ничего не делает и не показывает ошибку; длинное название обрезается в строке, полный текст в подсказке
+- Words: плейсхолдер «Новая задача»; пункт меню «Отменить добавление задачи»
+- Access: VoiceOver «Новая задача, текстовое поле»; после добавления объявляется «Задача добавлена»
+Status: todo
+
+### S-004 Отметить задачу выполненной
+As the user, I click the circle next to a task (or press Space on a selected task) and it is marked done.
+Screens: panel-tasks
+Depends: S-003
+Acceptance:
+- [snap] Кружок заполняется акцентным цветом, название зачёркнуто.
+- [self] Через 2 секунды строка уходит из списка, повторный клик за это время снимает отметку.
+- [unit] Ставится `completedAt` и пишется TaskEvent `completed`; снятие пишет `uncompleted`.
+UX:
+- Flow: клик по кружку или Space на выделенной задаче -> кружок заполнен, название зачёркнуто -> через 2 с строка уходит -> до этого повторный клик или Space возвращает в работу; после ухода ⌘Z
+- Surface: inline, кружок в строке (одно значение на экране)
+- States: выполнена: заполненный кружок с галочкой и зачёркнутое название (не только цвет); последняя задача ушла: пустое состояние из S-003
+- Words: подсказка кружка «Выполнить задачу (Space)»; пункт меню «Отменить выполнение»
+- Access: кружок — кнопка с меткой «Выполнить» и значением «выполнена»/«не выполнена»; при Reduce Motion строка исчезает через затухание
+Status: todo
+
+### S-005 Переименовать задачу на месте
+As the user, I select a task and press Return (or double-click it) to edit its title inline; Return saves, Esc cancels.
+Screens: panel-edit
+Depends: S-003
+Acceptance:
+- [snap] Строка превращается в поле с выделенным текстом.
+- [self] Return сохраняет, Esc возвращает старое название.
+- [self] Если панель закрылась во время правки, изменение сохраняется (правило HIG).
+- [unit] Сохранение нового названия пишет TaskEvent `renamed`; пустое название не сохраняется.
+UX:
+- Flow: выделить задачу -> Return или двойной клик -> поле с выделенным названием -> Return сохраняет, Esc возвращает старое, клик снаружи или закрытие панели сохраняют -> ⌘Z отменяет переименование
+- Surface: inline, поле прямо в строке, как в Finder (одно значение на экране)
+- States: пустое название при Return: поле остаётся открытым, под строкой «Введите название задачи»; длинное название в поле прокручивается
+- Words: пункт меню «Отменить переименование»
+- Access: VoiceOver «Название задачи, текстовое поле»; Return и Esc работают как в Finder
+Status: todo
+
+### S-006 Удалить задачу без подтверждения
+As the user, I select a task and press Command-Delete; it disappears and I can bring it back with Command-Z.
+Screens: panel-tasks
+Depends: S-003
+Acceptance:
+- [unit] Удаление мягкое: ставится `deletedAt`, пишется TaskEvent `deleted`, запись остаётся в базе.
+- [self] ⌘Z сразу после удаления возвращает задачу на прежнее место.
+- [self] Нет диалога подтверждения.
+UX:
+- Flow: выделить задачу -> ⌘⌫ -> строка исчезает, выделение на соседней задаче -> ⌘Z возвращает; позже: «Восстановить» в Истории
+- Surface: inline, строка уходит из списка (диалог не нужен, удаление обратимо)
+- States: удалена последняя задача: пустое состояние из S-003
+- Words: «Удалить» (⌘⌫); пункт меню «Отменить удаление»
+- Access: VoiceOver объявляет «Задача удалена»; выделение не пропадает, следующий ⌘⌫ работает сразу
+Status: todo
+
+### S-007 Отменить и повторить последнее действие
+As the user, I press Command-Z / Shift-Command-Z in the panel to undo or redo add, complete, rename, delete and move.
+Depends: S-004, S-005, S-006
+Acceptance:
+- [self] Каждое из пяти действий отменяется ⌘Z и повторяется ⇧⌘Z.
+- [self] Стек отмены не теряется при закрытии и открытии панели в течение сессии.
+UX:
+- Flow: ⌘Z или «Отменить …» в меню «…» -> последнее действие отменено, затронутая строка выделена и видна -> ⇧⌘Z повторяет
+- Surface: без своего интерфейса; системный UndoManager, пункты «Отменить» и «Повторить» в меню «…»
+- States: нечего отменять: пункт недоступен (серый) и называется просто «Отменить»
+- Words: «Отменить добавление задачи», «Отменить выполнение», «Отменить переименование», «Отменить удаление», «Отменить перемещение», то же с «Повторить …»
+- Access: VoiceOver объявляет отменённое действие («Удаление отменено»)
+Status: todo
+
+### S-008 Выйти из приложения из панели
+As the user, I open the "…" menu in the panel footer and choose Quit Barlist (or press Command-Q while the panel is open).
+Screens: panel-tasks
+Depends: S-001
+Acceptance:
+- [snap] В нижней строке панели есть кнопка-меню с пунктами «Отменить», «Повторить», «Настройки…» и «Завершить Barlist».
+- [self] ⌘Q при открытой панели завершает приложение.
+UX:
+- Flow: клик по «…» внизу панели -> меню -> «Завершить Barlist» или ⌘Q -> приложение закрывается, иконка исчезает; Esc закрывает меню
+- Surface: меню из кнопки (несколько действий у одного элемента)
+- States: в меню показаны сочетания клавиш; «Настройки…» до S-040 скрыт
+- Words: подсказка кнопки «Ещё действия»; «Настройки…» (⌘,), «Завершить Barlist» (⌘Q)
+- Access: VoiceOver «Ещё действия, меню»; кнопка доступна по Tab
+Status: todo
+
+## M2 Project tree
+Итог: задачи разложены по дереву проектов любой глубины, оно раскрывается как в Finder.
+
+### S-010 Показать дерево проектов с задачами
+As the user, I see «Входящие» first, then my projects as folders with disclosure triangles, with tasks inside them.
+Screens: panel-tasks, panel-tasks-deep
+Depends: S-002
+Acceptance:
+- [self] Дерево построено на NSOutlineView через NSViewRepresentable.
+- [snap] У проекта иконка папки, треугольник и счётчик открытых задач справа.
+- [snap] Дерево глубиной 5 уровней читается в 360 pt: отступ 16 pt на уровень, длинные названия обрезаются многоточием посередине.
+- [unit] Выполненные и удалённые задачи в дереве не показываются.
+Status: todo
+
+### S-011 Создать проект
+As the user, I press Shift-Command-N (or "New Project" in the footer menu) and a new project appears with its name ready to type.
+Screens: panel-edit
+Depends: S-010
+Acceptance:
+- [self] Если выбран проект, новый создаётся внутри него, иначе на верхнем уровне.
+- [self] Название сразу в режиме редактирования; Return сохраняет, Esc при пустом имени отменяет создание.
+Status: todo
+
+### S-012 Создать подпроект внутри проекта
+As the user, I right-click a project and choose "New Subproject" to add a folder inside it.
+Screens: panel-menu
+Depends: S-011
+Acceptance:
+- [unit] У подпроекта `parent` указывает на родителя; глубина не ограничена (тест на 10 уровней).
+- [self] Родитель раскрывается, новый подпроект в режиме редактирования названия.
+Status: todo
+
+### S-013 Добавить задачу в выбранный проект
+As the user, I select a project (or a task in it) and type in the top field; the task is added to that project.
+Screens: panel-tasks
+Depends: S-003, S-010
+Acceptance:
+- [snap] Подсказка в поле ввода называет проект, куда попадёт задача («Добавить в Работа › Сайт»).
+- [unit] Без выбора задача попадает во «Входящие» (`project == nil`).
+Status: todo
+
+### S-014 Раскрыть и свернуть проект
+As the user, I click a triangle or press Right / Left to expand or collapse a project; Option expands or collapses the whole subtree.
+Screens: panel-tasks-deep
+Depends: S-010
+Acceptance:
+- [self] → раскрывает, ← сворачивает; ← на задаче или свёрнутом проекте переходит к родителю.
+- [self] ⌥→ / ⌥← и ⌥-клик по треугольнику действуют на всё поддерево.
+- [unit] `isExpanded` сохраняется и восстанавливается после перезапуска.
+Status: todo
+
+### S-015 Переименовать проект
+As the user, I select a project and press Return to rename it inline.
+Screens: panel-edit
+Depends: S-010
+Acceptance:
+- [self] Работает как S-005: Return сохраняет, Esc отменяет, закрытие панели сохраняет.
+- [unit] Пустое название не сохраняется.
+Status: todo
+
+### S-016 Удалить проект вместе с содержимым
+As the user, I select a project and press Command-Delete; the project, its subprojects and tasks go to History and can be restored.
+Depends: S-010, S-006
+Acceptance:
+- [unit] `deletedAt` ставится на проект, все подпроекты и все открытые задачи поддерева; на каждую задачу пишется TaskEvent `deleted`.
+- [self] ⌘Z возвращает всё поддерево на прежнее место.
+- [self] Нет диалога подтверждения.
+Status: todo
+
+### S-017 Сдвинуть задачу или проект по уровню клавишами
+As the user, I press Command-] to move the selected item into the item above it, and Command-[ to move it out to the parent's level.
+Depends: S-010
+Acceptance:
+- [unit] ⌘] на задаче под проектом переносит её в этот проект; на проекте делает его подпроектом проекта выше.
+- [unit] ⌘[ переносит элемент на уровень родителя сразу после родителя.
+- [unit] Проект нельзя перенести внутрь собственного потомка.
+Status: todo
+
+### S-018 Изменить порядок клавишами
+As the user, I press Command-Up / Command-Down to move the selected task or project up or down among its siblings.
+Depends: S-010
+Acceptance:
+- [unit] `sortIndex` соседей меняется местами, порядок сохраняется после перезапуска.
+- [self] Выделение остаётся на перемещённом элементе.
+Status: todo
+
+## M3 History
+Итог: всё выполненное и удалённое видно на странице «История», и его можно вернуть.
+
+### S-020 Открыть Историю
+As the user, I click "History" in the panel's top switcher (or press Command-2) and see completed and deleted tasks grouped by day.
+Screens: panel-history
+Depends: S-004, S-006
+Acceptance:
+- [snap] Переключатель «Задачи / История» сверху панели; ⌘1 и ⌘2 переключают.
+- [snap] Группы «Сегодня», «Вчера», затем даты; в строке название, путь проекта серым и время.
+- [snap] Выполненное с заполненным кружком, удалённое со значком корзины.
+- [unit] Записи берутся из TaskEvent, новые сверху; хранятся бессрочно.
+Status: todo
+
+### S-021 Отфильтровать Историю по типу
+As the user, I pick "All", "Completed" or "Deleted" above the History list.
+Screens: panel-history
+Depends: S-020
+Acceptance:
+- [unit] Фильтр «Удалённые» показывает только события `deleted` задач, которые сейчас удалены.
+- [self] Выбор фильтра запоминается до следующего открытия.
+Status: todo
+
+### S-022 Вернуть задачу из Истории
+As the user, I click "Restore" on a History row (or press Command-R) and the task returns to its project as open.
+Screens: panel-history
+Depends: S-020
+Acceptance:
+- [unit] Снимаются `completedAt` и `deletedAt`, пишется TaskEvent `restored`.
+- [unit] Если проект удалён, он восстанавливается вместе с цепочкой родителей; если удалён навсегда, задача уходит во «Входящие».
+- [self] Восстановленная задача видна в дереве на прежнем месте.
+Status: todo
+
+### S-023 Найти задачу в Истории
+As the user, I type in the History search field and the list narrows to matching titles and project names.
+Screens: panel-history-search
+Depends: S-020
+Acceptance:
+- [unit] Поиск без учёта регистра и диакритики, по названию задачи и пути проекта.
+- [snap] Пустой результат показывает «Ничего не найдено» с текстом запроса.
+Status: todo
+
+### S-024 Очистить Историю навсегда
+As the user, I choose "Clear History…" in the footer menu on the History page and confirm; deleted tasks are erased for good.
+Depends: S-020
+Acceptance:
+- [self] Диалог подтверждения называет число записей и говорит, что это нельзя отменить (это единственное необратимое действие).
+- [unit] Удаляются записи с `deletedAt` и их события; выполненные остаются, если не выбран пункт «и выполненные».
+Status: todo
+
+## M4 Speed
+Итог: всё делается с клавиатуры, а панель открывается хоткеем из любого приложения.
+
+### S-030 Открыть панель глобальным хоткеем
+As the user, I press Control-Option-Space in any app and the panel opens with the cursor in the add field.
+Depends: S-003
+Acceptance:
+- [self] Хоткей зарегистрирован через KeyboardShortcuts, разрешения не запрашиваются.
+- [self] Поле ввода в фокусе, даже если активно другое приложение, в том числе полноэкранное.
+- [self] Повторное нажатие закрывает панель; фокус возвращается в прежнее приложение.
+Status: todo
+
+### S-031 Ходить по дереву стрелками
+As the user, I press Down from the add field to move into the list and Up / Down to move between rows; typing a letter jumps to a matching row.
+Depends: S-010
+Acceptance:
+- [self] ↓ из поля ввода выделяет первую строку; ↑ на первой строке возвращает в поле.
+- [self] Поиск по набору (type-select) работает в дереве.
+- [manual] Все действия M1–M3 выполнимы без мыши.
+Status: todo
+
+### S-032 Отфильтровать задачи поиском
+As the user, I press Command-F on the Tasks page and type; the tree shows only matching tasks with their parent projects expanded.
+Screens: panel-tasks
+Depends: S-010
+Acceptance:
+- [unit] Совпадения по названию задачи и проекта; родительские проекты остаются видны.
+- [self] Esc очищает поиск и возвращает прежнее состояние раскрытия.
+Status: todo
+
+### S-033 Показать список сочетаний клавиш
+As the user, I press Command-/ (or open the footer menu) and see all Barlist shortcuts.
+Screens: panel-menu
+Depends: S-031
+Acceptance:
+- [snap] Список из исследования: ↑↓ ←→, ⌥, Return, Space, ⌘⌫, ⌘] ⌘[, ⌘↑ ⌘↓, ⌘Z, ⌘F, ⌘1 ⌘2, Esc.
+Status: todo
+
+## M5 System
+Итог: Barlist сам запускается, его хоткей настраивается, иконка не теряется.
+
+### S-040 Открыть настройки
+As the user, I choose "Settings…" in the footer menu (or press Command-,) and the Settings window opens in front of other apps.
+Screens: settings
+Depends: S-008
+Acceptance:
+- [self] Окно настроек выходит на передний план над активным приложением.
+- [snap] Один экран: хоткей, запуск при входе, задержка ухода выполненных.
+Status: todo
+
+### S-041 Сменить глобальный хоткей
+As the user, I record a new shortcut in Settings and it opens the panel from then on.
+Screens: settings
+Depends: S-030, S-040
+Acceptance:
+- [self] Новый хоткей работает сразу и после перезапуска.
+- [snap] Сочетание только с ⌥ и/или ⇧ отклоняется с пояснением (ограничение macOS 15+).
+Status: todo
+
+### S-042 Включить запуск при входе
+As the user, I turn on "Open at Login" in Settings and Barlist starts with my Mac.
+Screens: settings
+Depends: S-040
+Acceptance:
+- [self] Используется `SMAppService.mainApp`; переключатель отражает реальный статус.
+- [snap] При статусе `.requiresApproval` показан текст и кнопка, открывающая System Settings > Login Items.
+Status: todo
+
+### S-043 Настроить, когда выполненное уходит из списка
+As the user, I choose "Immediately", "After 2 seconds" or "Never (move to bottom)" for completed tasks in Settings.
+Screens: settings
+Depends: S-004, S-040
+Acceptance:
+- [unit] «Никогда» оставляет выполненные внизу своего проекта до ухода в Историю вручную.
+Status: todo
+
+## M6 Polish
+Итог: мышью работает так же удобно, как клавиатурой.
+
+### S-050 Перетащить задачу или проект в другой проект
+As the user, I drag a row onto a project to move it inside, or between rows to reorder.
+Screens: panel-tasks-deep
+Depends: S-017, S-018
+Acceptance:
+- [self] Бросок на проект переносит внутрь, между строками меняет порядок; индикатор показывает, что произойдёт.
+- [self] Свёрнутый проект раскрывается при наведении на него во время перетаскивания.
+- [manual] Панель не закрывается во время перетаскивания.
+- [unit] Бросок проекта в собственного потомка запрещён.
+Status: todo
+
+### S-051 Контекстное меню строки
+As the user, I right-click a task or project and pick Rename, Complete, New Subproject, Move to…, or Delete.
+Screens: panel-menu
+Depends: S-012, S-016
+Acceptance:
+- [snap] Пункты меню показывают свои сочетания клавиш.
+- [self] «Переместить в…» открывает подменю с деревом проектов.
+Status: todo
+
+### S-052 Иконка приложения
+As the user, I see a proper Barlist icon in Settings, Finder and Login Items.
+Screens: settings
+Acceptance:
+- [snap] Иконка Liquid Glass, читается в светлой, тёмной и tinted версиях.
+Status: todo
+
+## Later
+- Синхронизация с iCloud и приложение для iPhone (схема уже готова к CloudKit).
+- Дедлайны, напоминания, ввод естественным языком (`#проект`, даты).
+- Заметки к задаче.
+- Экспорт JSON/CSV, Shortcuts, CLI и MCP для агентов.
+- Счётчик открытых задач на иконке.
+- Режим «фокус на проекте» (drill-in) или хлебные крошки, если дерево в 360 pt окажется тесным (проверка в S-010).
+- Отделение панели в отдельное окно (detachable popover).
+
+## Dropped
+- Аккаунты и вход: одно приложение для одного человека.
+- Совместные проекты и общий доступ: пользователь один.
+- Теги, приоритеты, повторы: противоречат простоте, за которую хвалят маленькие приложения для меню-бара.
+- Импорт из Apple Reminders: EventKit не отдаёт подзадачи и группы, дерево не перенести.
+- Календарь, Review, Perspectives: это функции больших менеджеров, они вне ниши.
+- Стрики, достижения, геймификация.
