@@ -24,6 +24,10 @@ enum SelfTest {
         }
         Task {
             try? await Task.sleep(for: .seconds(0.5))
+            // The checks expect done tasks to leave after 2 s (S-004); the
+            // person's choice comes back at the end (S-043).
+            let completedMode = CompletedTasks.shared.mode
+            CompletedTasks.shared.mode = .afterDelay
             await panelChecks(delegate)
             storeChecks(delegate)
             await taskChecks(delegate)
@@ -36,6 +40,8 @@ enum SelfTest {
             await keyboardChecks(delegate)  // SelfTestKeyboard.swift
             await taskSearchChecks(delegate)
             await shortcutListChecks(delegate)
+            await completedModeChecks(delegate)  // SelfTestCompleted.swift
+            CompletedTasks.shared.mode = completedMode
             print(failures == 0 ? "SELFTEST PASS \(count) checks" : "SELFTEST FAIL \(failures) of \(count) checks")
             quitWithCommandQ(delegate, code: failures == 0 ? 0 : 1)
         }

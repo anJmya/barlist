@@ -92,7 +92,45 @@ final class TaskListController {
 
     private func attach(_ store: TaskStore) {
         store.onChange = { [weak self] _ in self?.reload() }
+        CompletedTasks.shared.onChange = { [weak self] in self?.completedModeChanged() }
+        applyCompletedMode()
         reload()
+    }
+
+    // MARK: S-043 When done tasks leave
+
+    var completedMode: CompletedTaskMode { CompletedTasks.shared.mode }
+
+    /// «Никогда»: done tasks stay from the saved date, or from now when it is new.
+    private func applyCompletedMode() {
+        let setting = CompletedTasks.shared
+        if setting.mode == .never {
+            if setting.keptSince == nil { setting.keptSince = store.now() }
+            store.keepsDoneSince = setting.keptSince
+        } else {
+            setting.keptSince = nil
+            store.keepsDoneSince = nil
+        }
+    }
+
+    private func completedModeChanged() {
+        applyCompletedMode()
+        reload()
+    }
+
+    /// «Убрать выполненные» (⌘K): every done row goes to History; ⌘Z brings them back.
+    func clearDone() {
+        guard canClearDone else { return }
+        finishRename()
+        store.clearDoneFromList()
+        announce("Выполненные убраны в Историю")
+    }
+
+    var canClearDone: Bool { completedMode == .never && !store.doneInList().isEmpty }
+
+    /// A done row that stays in the list (S-043 «Никогда»).
+    private var selectionIsDone: Bool {
+        selectedTask.flatMap { tree.task($0) }?.completedAt != nil
     }
 
     var undoManager: UndoManager { store.undoManager }
@@ -104,6 +142,10 @@ final class TaskListController {
     // MARK: Rows
 
     func reload() {
+        // «Убрать выполненные» and its undo move the date; keep it for the next launch.
+        if completedMode == .never, CompletedTasks.shared.keptSince != store.keepsDoneSince {
+            CompletedTasks.shared.keptSince = store.keepsDoneSince
+        }
         let previousIndex = selection.flatMap { visible.firstIndex(of: $0) }
         completing = completing.filter { uid in
             guard let task = store.task(uid) else { return false }
@@ -311,7 +353,10 @@ final class TaskListController {
     /// The circle or Space: done, or back in work during the grace period.
     func toggleComplete(_ uid: UUID) {
         guard let task = store.task(uid) else { return }
-        if task.completedAt == nil {
+        if task.completedAt == nil, completedMode == .immediately {
+            // «Сразу»: the row leaves now; ⌘Z brings it back.
+            store.setCompleted(uid, true)
+        } else if task.completedAt == nil {
             completing.insert(uid)
             store.setCompleted(uid, true)
             graceTasks[uid]?.cancel()
@@ -331,7 +376,13 @@ final class TaskListController {
     private func graceEnded(_ uid: UUID) {
         graceTasks[uid] = nil
         completing.remove(uid)
+        // «Никогда»: the row goes down to the done ones; the selection stays
+        // where it was, on the row that takes its place.
+        let index = selection == .task(uid) ? visible.firstIndex(of: .task(uid)) : nil
         reload()
+        if let index, store.task(uid)?.completedAt != nil, tree.contains(.task(uid)), !visible.isEmpty {
+            selection = visible[min(index, visible.count - 1)]
+        }
     }
 
     /// Done rows leave at once, as when their time is up (panel closed).
@@ -465,7 +516,7 @@ final class TaskListController {
 
     /// ⌘↑ ⌘↓ ⌘] ⌘[ on the selected row. The row stays selected and on screen.
     func moveSelected(_ direction: TaskStore.MoveDirection) {
-        guard let item = selection, !isFiltering else { return }
+        guard let item = selection, !isFiltering, !selectionIsDone else { return }
         finishRename()
         guard store.move(item, direction) else { return }
         // A task taken out of a top-level project lands in «Входящие».
@@ -478,7 +529,7 @@ final class TaskListController {
     }
 
     func canMoveSelected(_ direction: TaskStore.MoveDirection) -> Bool {
-        !isFiltering && (selection.map { store.canMove($0, direction) } ?? false)
+        !isFiltering && !selectionIsDone && (selection.map { store.canMove($0, direction) } ?? false)
     }
 
     // MARK: Tooltips
@@ -723,6 +774,9 @@ final class TaskListController {
         switch (event.keyCode, mods) {
         case (18, [.command]): show(.tasks); return true          // ⌘1, by key position
         case (19, [.command]): show(.history); return true        // ⌘2
+        case (40, [.command]) where page == .tasks:               // ⌘K, by key position (S-043)
+            clearDone()
+            return true
         case (3, [.command]):                                     // ⌘F, by key position (S-032)
             if showsShortcuts { hideShortcuts() }
             beginSearch()

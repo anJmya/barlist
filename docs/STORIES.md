@@ -1,7 +1,7 @@
 # Barlist stories
 
 Источник: [BRIEF.md](BRIEF.md), [research/menubar-todo.md](research/menubar-todo.md). Приложения-образца нет. Колонка `Screens:` называет страницы snapshot-режима:
-`panel-tasks`, `panel-tasks-empty`, `panel-tasks-deep` (дерево 5 уровней), `panel-tasks-search` (поиск в задачах), `panel-edit`, `panel-edit-project` (новый подпроект с полем названия), `panel-footer-menu` (меню «…» открыто), `panel-shortcuts` (список сочетаний клавиш), `panel-history`, `panel-history-search`, `panel-history-clear` (диалог «Очистить Историю?»), `panel-menu` (контекстное меню), `settings`.
+`panel-tasks`, `panel-tasks-empty`, `panel-tasks-deep` (дерево 5 уровней), `panel-tasks-search` (поиск в задачах), `panel-edit`, `panel-edit-project` (новый подпроект с полем названия), `panel-footer-menu` (меню «…» открыто), `panel-shortcuts` (список сочетаний клавиш), `panel-history`, `panel-history-search`, `panel-history-clear` (диалог «Очистить Историю?»), `panel-menu` (контекстное меню), `settings`, `settings-done-never`, `panel-tasks-done`.
 
 Метки проверки: `[snap]` снимок, `[unit]` юнит-тест, `[self]` self-test, `[manual]` человек должен попробовать сам.
 
@@ -376,7 +376,7 @@ UX:
 - States: окно уже открыто: выходит вперёд, второе не открывается; при открытии ничего не в фокусе
 - Words: вкладки «Основные» и «Оформление» (заголовок окна идёт за вкладкой); строка «Версия»; пункт меню «Настройки…» (⌘,)
 - Access: ⌘W закрывает, Tab ходит по элементам; VoiceOver читает вкладки по названиям
-Status: done (cause of the old failures: since macOS 14 activation is cooperative, and `NSApp.activate()` from the accessory app behind a non-activating panel is only a request that macOS declined, so Barlist never became active and the window never key. `SettingsWindow` now calls `NSRunningApplication.current.activate(from: <the app in front>)`, which macOS honors, and on close hands the keyboard back with `previous.activate(from: .current)`; Barlist stays `.accessory`, no Dock icon. This does not depend on the event being a real one, so the synthetic ⌘, in the self-test exercises the same path. Self-test: the window opens key with Barlist active, above every other app's windows, with nothing focused (the recorder is no longer selected: `noInitialFocus` clears the first responder again when the window first turns key), closes the panel, stays one window, and closing gives the keyboard back to the app before. The `settings` snapshots are looked at, light and dark. Unverified by hand: a real ⌘, and a real click on «Настройки…», ⌘W, Tab order, VoiceOver. The completed-task delay row comes with S-043)
+Status: done (cause of the old failures: since macOS 14 activation is cooperative, and `NSApp.activate()` from the accessory app behind a non-activating panel is only a request that macOS declined, so Barlist never became active and the window never key. `SettingsWindow` now calls `NSRunningApplication.current.activate(from: <the app in front>)`, which macOS honors, and on close hands the keyboard back with `previous.activate(from: .current)`; Barlist stays `.accessory`, no Dock icon. This does not depend on the event being a real one, so the synthetic ⌘, in the self-test exercises the same path. Self-test: the window opens key with Barlist active, above every other app's windows, with nothing focused (the recorder is no longer selected: `noInitialFocus` clears the first responder again when the window first turns key), closes the panel, stays one window, and closing gives the keyboard back to the app before. The `settings` snapshots are looked at, light and dark. Unverified by hand: a real ⌘, and a real click on «Настройки…», ⌘W, Tab order, VoiceOver. The completed-task row came with S-043)
 
 ### S-041 Сменить глобальный хоткей
 As the user, I record a new shortcut in Settings and it opens the panel from then on.
@@ -410,11 +410,19 @@ Status: done (all S-042 self-test steps pass and the `settings-login-approval` s
 
 ### S-043 Настроить, когда выполненное уходит из списка
 As the user, I choose "Immediately", "After 2 seconds" or "Never (move to bottom)" for completed tasks in Settings.
-Screens: settings
+Screens: settings, settings-done-never, panel-tasks-done
 Depends: S-004, S-040
 Acceptance:
-- [unit] «Никогда» оставляет выполненные внизу своего проекта до ухода в Историю вручную.
-Status: todo
+- [x] [unit] «Никогда» оставляет выполненные внизу своего проекта до ухода в Историю вручную. (KeepDoneTests)
+- [x] [self] «Сразу», «Никогда», «Убрать выполненные» (⌘K) с ⌘Z, выход из «Никогда».
+- [x] [snap] Строка настроек и подпись при «Никогда»; выполненные внизу «Входящих». (settings, settings-done-never, panel-tasks-done)
+UX:
+- Flow: Настройки > Основные > «Выполненные задачи» > «Уходят из списка»: «Сразу», «Через 2 секунды» (по умолчанию), «Никогда (вниз списка)» -> применяется сразу. «Сразу»: Space или кружок, строка уходит в тот же миг, ⌘Z возвращает. «Через 2 секунды»: как в S-004. «Никогда»: строка 2 с стоит на месте (можно передумать), потом опускается вниз своего проекта, зачёркнутая, с заполненным кружком; Space или кружок на ней возвращают в работу, на прежнее место -> когда нужно, «…» > «Убрать выполненные» (⌘K) уносит все выполненные строки в Историю разом, ⌘Z возвращает их в список
+- Surface: строка-меню (Picker) в окне настроек, раздел «Выполненные задачи» (одно значение из трёх); «Убрать выполненные» — пункт меню «…» на странице «Задачи», без диалога (обратимо через ⌘Z)
+- States: «Никогда»: выполненная задача находится в одном месте — в списке; в Историю (и в «Очистить Историю…») она попадает только после «Убрать выполненные», с датой, когда её выполнили; внизу проекта выполненные идут в порядке выполнения, последняя ниже всех; ⌘↑ ⌘↓ ⌘] ⌘[ на выполненной строке недоступны; счётчик проекта считает только открытые; переход на «Никогда» не поднимает в список то, что уже в Истории; уход с «Никогда» уносит оставшиеся выполненные в Историю; «Убрать выполненные» недоступен, когда выполненных строк в списке нет, и скрыт в других режимах
+- Words: раздел «Выполненные задачи», строка «Уходят из списка», варианты «Сразу», «Через 2 секунды», «Никогда (вниз списка)»; подпись при «Никогда»: «Выполненные остаются внизу проекта, пока вы не выберете «Убрать выполненные» в меню «…» (⌘K).»; пункт меню «Убрать выполненные» (⌘K); в меню отмены «Отменить уборку выполненных»; VoiceOver «Выполненные убраны в Историю»
+- Access: VoiceOver «Уходят из списка, всплывающее меню, Через 2 секунды»; выполненная строка отличается не только цветом: заполненный кружок с галочкой и зачёркнутое название; при Reduce Motion строка не едет вниз, а появляется внизу через затухание
+Status: done (`TaskStore.keepsDoneSince` holds the date from which done tasks stay; the tree, History and «Очистить Историю…» all read it, so a task is in exactly one place. «Убрать выполненные» only moves that date, which makes it one undo step without touching the tasks; the date lives in UserDefaults, not in the database (no schema change; it would not sync over iCloud later). The mode is a real setting the self-test changes and puts back; snapshots keep it at the default. Self-test: the Picker itself is not read (SwiftUI builds its accessibility only for a real client), the snapshots show it. Unverified by hand: choosing in the real pop-up, a mouse click on the circle of a done row, the fade under Reduce Motion, VoiceOver)
 
 ## M6 Polish
 Итог: мышью работает так же удобно, как клавиатурой.

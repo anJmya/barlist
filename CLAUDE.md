@@ -26,12 +26,12 @@ Product decisions: `docs/BRIEF.md`; backlog: `docs/STORIES.md`; words: `docs/GLO
 - Self-test (the app's real functions on a test store): `tools/selftest.sh`. Exit 0 when every check passes. Add a check for every story with logic in `SelfTest.swift`.
 - After every UI change, take snapshots with sample data and look at them: `tools/snap.sh`.
   It writes `/tmp/Barlist-shots/<page>-light.png` and `-dark.png` for every page in `Snapshot.pages`
-  (`panel-tasks`, `panel-tasks-empty`, `panel-tasks-deep`, `panel-tasks-search`, `panel-edit`, `panel-edit-project`, `panel-footer-menu`, `panel-menu`, `panel-shortcuts`, `status-item`, the History pages in `SnapshotHistory.swift`: `panel-history`, `panel-history-search`, `panel-history-clear`, and the Settings window pages in `SettingsSnapshot.swift`: `settings`, `settings-login-approval`), plus `status-item-menubar.png` (the real menu bar, captured by the script), then quits.
+  (`panel-tasks`, `panel-tasks-empty`, `panel-tasks-deep`, `panel-tasks-search`, `panel-tasks-done`, `panel-edit`, `panel-edit-project`, `panel-footer-menu`, `panel-menu`, `panel-shortcuts`, `status-item`, the History pages in `SnapshotHistory.swift`: `panel-history`, `panel-history-search`, `panel-history-clear`, and the Settings window pages in `SettingsSnapshot.swift`: `settings`, `settings-login-approval`, `settings-done-never`), plus `status-item-menubar.png` (the real menu bar, captured by the script), then quits.
   `APP_SNAPSHOT_PAGES=panel-tasks tools/snap.sh` limits the pages. Page names come from "Screens:" in `docs/STORIES.md`.
 - The sandbox keeps the app out of /tmp. Test stores and raw shots live in
   `~/Library/Containers/com.anton.barlist/Data/tmp/`; the scripts pass those paths and copy the PNGs to /tmp.
 - Snapshots, seed data, and the self-test refuse to run without `APP_STORE`.
-- The self-test and the snapshots use the app's real UserDefaults: the S-041 checks change the global shortcut and put it back. The login item is only simulated.
+- The self-test and the snapshots use the app's real UserDefaults: the S-041 checks change the global shortcut and put it back; the S-043 checks change «Уходят из списка» and put it back (snapshots keep it at «Через 2 секунды» in memory). The login item is only simulated.
 - Never test against the real database in `~/Library/Containers/com.anton.barlist/Data/Library/Application Support/Barlist/`.
 - Then check the grid: `tools/grid-lint.sh` and `swift tools/check-layout.swift /tmp/Barlist-shots/*-layout.json`. Both print PASS.
 - A change is done when the build has no errors, the grid checks pass, and you looked at the light and dark snapshots.

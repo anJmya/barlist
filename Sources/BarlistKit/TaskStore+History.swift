@@ -67,7 +67,7 @@ extension TaskStore {
     /// How many tasks «Очистить Историю…» would erase: the deleted ones, and
     /// the done ones that the «и выполненные» option adds.
     public func clearHistoryCounts() -> (deleted: Int, completed: Int) {
-        let tasks = (try? context.fetch(FetchDescriptor<TaskItem>())) ?? []
+        let tasks = ((try? context.fetch(FetchDescriptor<TaskItem>())) ?? []).filter { !keepsInList($0) }
         let deleted = tasks.filter { $0.deletedAt != nil }.count
         let completed = tasks.filter { $0.deletedAt == nil && $0.completedAt != nil }.count
         return (deleted, completed)
@@ -82,7 +82,8 @@ extension TaskStore {
     @discardableResult
     public func clearHistory(includingCompleted: Bool) -> Int {
         let tasks = (try? context.fetch(FetchDescriptor<TaskItem>())) ?? []
-        let doomed = tasks.filter { $0.deletedAt != nil || (includingCompleted && $0.completedAt != nil) }
+        // Done tasks still in the list (S-043) are not in History, so they stay.
+        let doomed = tasks.filter { $0.deletedAt != nil || (includingCompleted && $0.completedAt != nil && !keepsInList($0)) }
         let doomedUIDs = Set(doomed.map(\.uid))
         let events = (try? context.fetch(FetchDescriptor<TaskEvent>())) ?? []
         for event in events where event.taskUID.map(doomedUIDs.contains) == true {
@@ -115,5 +116,40 @@ extension TaskStore {
         undoManager.removeAllActions()
         onChange?(nil)
         return doomed.count
+    }
+}
+
+extension TaskStore.ActionName {
+    /// «Отменить уборку выполненных» (S-043).
+    public static let clearDone = "уборку выполненных"
+}
+
+extension TaskStore {
+    // MARK: S-043 «Убрать выполненные»
+
+    /// The done tasks still in the list (S-043 «Никогда»).
+    public func doneInList() -> [TaskItem] {
+        guard keepsDoneSince != nil else { return [] }
+        let noDate: Date? = nil
+        let done = (try? context.fetch(FetchDescriptor<TaskItem>(predicate: #Predicate { task in
+            task.completedAt != noDate && task.deletedAt == noDate
+        }))) ?? []
+        return done.filter(keepsInList)
+    }
+
+    /// «Убрать выполненные»: every done task in the list goes to History at
+    /// once, with the date it was done. Only the list's start date moves, so
+    /// one undo step («Отменить уборку выполненных») brings them all back.
+    /// `after` keeps the new date (the app saves it for the next launch).
+    @discardableResult
+    public func clearDoneFromList() -> Int {
+        let count = doneInList().count
+        guard count > 0, let before = keepsDoneSince else { return 0 }
+        let after = now()
+        keepsDoneSince = after
+        record(ActionName.clearDone, item: nil,
+               undo: { store in store.keepsDoneSince = before },
+               redo: { store in store.keepsDoneSince = after })
+        return count
     }
 }

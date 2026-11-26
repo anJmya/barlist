@@ -289,3 +289,79 @@ struct TreeFilterTests {
         #expect(tree.filtered(matching: "нет такого").visibleRows { _ in true }.isEmpty)
     }
 }
+
+@MainActor
+@Suite("S-043 Done tasks stay at the bottom («Никогда»)")
+struct KeepDoneTests {
+    @Test("Done tasks stay at the bottom of their project, in the order they were done, until «Убрать выполненные»")
+    func keepsAtBottom() throws {
+        let f = try TreeFixture()
+        var clock = Date(timeIntervalSince1970: 1_000)
+        f.store.now = { clock }
+        let work = try f.project("Работа")
+        let c = try #require(f.store.add("В", to: work))
+        let b = try #require(f.store.add("Б", to: work))
+        let a = try #require(f.store.add("А", to: work))
+        f.store.keepsDoneSince = clock
+        clock += 10
+        f.store.setCompleted(a.uid, true)
+        clock += 10
+        f.store.setCompleted(c.uid, true)
+        let tree = f.store.tree()
+        #expect(tree.children(of: .project(work.uid)) == [.task(b.uid), .task(a.uid), .task(c.uid)])
+        #expect(tree.openCount(.project(work.uid)) == 1)
+        // A done task in its grace keeps its place.
+        #expect(f.store.tree(holding: [c.uid]).children(of: .project(work.uid)) == [.task(b.uid), .task(c.uid), .task(a.uid)])
+        #expect(f.store.tree(holding: [a.uid]).children(of: .project(work.uid)) == [.task(a.uid), .task(b.uid), .task(c.uid)])
+        // Not in History, nor in what «Очистить Историю…» would erase.
+        #expect(!f.store.history().contains { $0.taskUID == a.uid || $0.taskUID == c.uid })
+        #expect(f.store.clearHistoryCounts().completed == 0)
+        #expect(f.store.clearHistory(includingCompleted: true) == 0 && f.store.task(a.uid) != nil)
+        // Back in work: its old place.
+        f.store.setCompleted(a.uid, false)
+        #expect(f.store.tree().children(of: .project(work.uid)) == [.task(a.uid), .task(b.uid), .task(c.uid)])
+    }
+
+    @Test("«Убрать выполненные» sends them to History in one undo step")
+    func clearDone() throws {
+        let f = try TreeFixture()
+        var clock = Date(timeIntervalSince1970: 1_000)
+        f.store.now = { clock }
+        let task = try #require(f.store.add("Задача"))
+        let other = try #require(f.store.add("Другая"))
+        f.store.keepsDoneSince = clock
+        clock += 5
+        f.store.setCompleted(task.uid, true)
+        #expect(f.store.doneInList().map(\.uid) == [task.uid])
+        clock += 5
+        #expect(f.store.clearDoneFromList() == 1)
+        #expect(f.store.tree().children(of: .inbox) == [.task(other.uid)])
+        #expect(f.store.history().map(\.taskUID) == [task.uid])
+        #expect(f.store.undoManager.undoMenuItemTitle == "Отменить уборку выполненных")
+        f.store.undo()
+        #expect(f.store.tree().children(of: .inbox) == [.task(other.uid), .task(task.uid)])
+        #expect(f.store.history().isEmpty)
+        f.store.redo()
+        #expect(f.store.history().map(\.taskUID) == [task.uid])
+        // Nothing to clear: no step.
+        #expect(f.store.clearDoneFromList() == 0 && f.store.undoManager.undoMenuItemTitle == "Отменить уборку выполненных")
+    }
+
+    @Test("Tasks done before «Никогда» was chosen, and every mode but «Никогда», keep done tasks out of the list")
+    func onlySince() throws {
+        let f = try TreeFixture()
+        var clock = Date(timeIntervalSince1970: 1_000)
+        f.store.now = { clock }
+        let old = try #require(f.store.add("Старая"))
+        f.store.setCompleted(old.uid, true)
+        clock += 10
+        f.store.keepsDoneSince = clock
+        let new = try #require(f.store.add("Новая"))
+        f.store.setCompleted(new.uid, true)
+        #expect(f.store.tree().children(of: .inbox) == [.task(new.uid)])
+        #expect(f.store.history().map(\.taskUID) == [old.uid])
+        f.store.keepsDoneSince = nil
+        #expect(f.store.tree().children(of: .inbox).isEmpty)
+        #expect(Set(f.store.history().map(\.taskUID)) == [old.uid, new.uid])
+    }
+}

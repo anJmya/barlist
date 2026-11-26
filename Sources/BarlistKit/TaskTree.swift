@@ -44,7 +44,9 @@ public struct TaskTree {
 
     public init() {}
 
-    public init(context: ModelContext, held: Set<UUID> = []) {
+    /// `keepingDoneSince` (S-043 «Никогда»): tasks done at or after that date
+    /// stay too, after the open tasks of their project, in the order they were done.
+    public init(context: ModelContext, held: Set<UUID> = [], keepingDoneSince since: Date? = nil) {
         let noDate: Date? = nil
         let liveProjects = (try? context.fetch(FetchDescriptor<Project>(predicate: #Predicate { $0.deletedAt == noDate }))) ?? []
         let open = (try? context.fetch(FetchDescriptor<TaskItem>(predicate: #Predicate { task in
@@ -55,6 +57,16 @@ public struct TaskTree {
             var descriptor = FetchDescriptor<TaskItem>(predicate: #Predicate { $0.uid == uid })
             descriptor.fetchLimit = 1
             if let task = try? context.fetch(descriptor).first, task.deletedAt == nil { shown.append(task) }
+        }
+        var kept: [TaskItem] = []
+        if let since {
+            let done = (try? context.fetch(FetchDescriptor<TaskItem>(predicate: #Predicate { task in
+                task.completedAt != noDate && task.deletedAt == noDate
+            }))) ?? []
+            kept = done.filter { task in
+                !held.contains(task.uid) && (task.completedAt ?? .distantPast) >= since
+            }
+            shown.removeAll { task in kept.contains { $0.uid == task.uid } }
         }
 
         // A project shows when it and all its parents are not deleted.
@@ -76,19 +88,28 @@ public struct TaskTree {
         var subprojects: [UUID?: [Project]] = [:]
         for project in shownProjects { subprojects[project.parent?.uid, default: []].append(project) }
         var listTasks: [UUID?: [TaskItem]] = [:]
-        for task in shown {
+        var doneTasks: [UUID?: [TaskItem]] = [:]
+        for task in shown + kept {
             let owner = task.project?.uid
             if let owner, projects[owner] == nil { continue }  // in a deleted project
-            listTasks[owner, default: []].append(task)
+            if task.completedAt != nil, !held.contains(task.uid) {
+                doneTasks[owner, default: []].append(task)
+            } else {
+                listTasks[owner, default: []].append(task)
+            }
             tasks[task.uid] = task
         }
 
+        func taskItems(_ owner: UUID?) -> [TreeItem] {
+            Ordering.sorted(listTasks[owner] ?? []).map { .task($0.uid) }
+                + (doneTasks[owner] ?? []).sorted { ($0.completedAt ?? .distantPast) < ($1.completedAt ?? .distantPast) }.map { .task($0.uid) }
+        }
+
         func items(_ owner: UUID?) -> [TreeItem] {
-            Ordering.sorted(subprojects[owner] ?? []).map { .project($0.uid) }
-                + Ordering.sorted(listTasks[owner] ?? []).map { .task($0.uid) }
+            Ordering.sorted(subprojects[owner] ?? []).map { .project($0.uid) } + taskItems(owner)
         }
         children = [nil: [.inbox] + Ordering.sorted(subprojects[nil] ?? []).map { .project($0.uid) },
-                    .inbox: Ordering.sorted(listTasks[nil] ?? []).map { .task($0.uid) }]
+                    .inbox: taskItems(nil)]
         for project in shownProjects { children[.project(project.uid)] = items(project.uid) }
         for (parent, list) in children {
             guard let parent else { continue }

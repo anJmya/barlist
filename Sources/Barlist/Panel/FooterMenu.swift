@@ -16,6 +16,10 @@ enum FooterMenu {
         let undo = controller.undoManager
         menu.addItem(item("Новый проект", key: "n", modifiers: [.command, .shift]) { controller.newProjectCommand() })
         menu.addItem(item("Найти…", key: "f") { controller.beginSearch() })
+        // S-043: only in «Никогда», where done tasks stay in the list.
+        if controller.completedMode == .never {
+            menu.addItem(item("Убрать выполненные", key: "k", enabled: controller.canClearDone) { controller.clearDone() })
+        }
         menu.addItem(.separator())
         // The selected row (S-005, S-006, S-015 to S-018).
         let hasRow = controller.canDeleteSelected

@@ -60,7 +60,7 @@ struct GeneralSettings: View {
     var body: some View {
         ShortcutSettings()
         StartupSettings()
-        // S-043 adds Section("Выполненные задачи") here: when a done task leaves the list.
+        CompletedTasksSettings()
         Section {
             LabeledContent("Версия", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
         }

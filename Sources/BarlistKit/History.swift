@@ -44,7 +44,9 @@ public enum History {
     /// deleted task shows its last `deleted` event; a done one its last
     /// `completed` event. A task put back in work or restored has no line,
     /// so History shows where every task is now, as Logbook in Things does.
-    public static func entries(in context: ModelContext) -> [HistoryEntry] {
+    /// Done tasks still in the list (S-043 «Никогда», done at or after
+    /// `keptSince`) are not in History yet.
+    public static func entries(in context: ModelContext, keptSince: Date? = nil) -> [HistoryEntry] {
         let completed = TaskEventKind.completed.rawValue
         let deleted = TaskEventKind.deleted.rawValue
         let match: Predicate<TaskEvent> = #Predicate { $0.kindRaw == completed || $0.kindRaw == deleted }
@@ -59,6 +61,7 @@ public enum History {
             guard let uid = event.taskUID, !seen.contains(uid), let task = byUID[uid] else { continue }
             // The state the task is in now decides which of its events is its line.
             let now: TaskEventKind = task.deletedAt != nil ? .deleted : .completed
+            if now == .completed, let keptSince, let done = task.completedAt, done >= keptSince { continue }
             guard event.kind == now else { continue }
             seen.insert(uid)
             lines.append(HistoryEntry(id: event.uid, taskUID: uid, kind: now, title: event.taskTitle,
@@ -113,7 +116,7 @@ public enum History {
 extension TaskStore {
     /// What the History page shows (S-020), newest first.
     public func history() -> [HistoryEntry] {
-        History.entries(in: context)
+        History.entries(in: context, keptSince: keepsDoneSince)
     }
 }
 

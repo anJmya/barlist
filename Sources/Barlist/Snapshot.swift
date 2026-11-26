@@ -12,7 +12,7 @@ import SwiftUI
 /// APP_SNAPSHOT_PAGES=panel-tasks limits the pages.
 enum Snapshot {
     /// Page names from docs/STORIES.md ("Screens:"), plus the icon itself.
-    static let pages = ["panel-tasks", "panel-tasks-empty", "panel-tasks-deep", "panel-tasks-search", "panel-edit", "panel-edit-project",
+    static let pages = ["panel-tasks", "panel-tasks-empty", "panel-tasks-deep", "panel-tasks-search", "panel-tasks-done", "panel-edit", "panel-edit-project",
                         "panel-footer-menu", "panel-menu", "panel-shortcuts", "status-item"] + historyPages
 
     static func runIfRequested(delegate: AppDelegate) {
@@ -100,6 +100,12 @@ enum Snapshot {
             tasks.searchQuery = "икон"
             try? await Task.sleep(for: .seconds(0.2))
             tasks.searchField?.stringValue = "икон"
+        case "panel-tasks-done":
+            // S-043 «Никогда»: two tasks done, at the bottom of «Входящие», «Убрать выполненные» in the menu.
+            CompletedTasks.shared.mode = .never
+            doneForShot = tasks.rows.prefix(2).map(\.uid)
+            for uid in doneForShot { tasks.toggleComplete(uid) }
+            tasks.endGracePeriods()
         case "panel-shortcuts":
             // S-033: ⌘/ on «Задачи».
             tasks.showShortcuts()
@@ -130,6 +136,9 @@ enum Snapshot {
             if let work { tasks.setExpanded(work, false, subtree: true) }
         case "panel-tasks-search": tasks.endSearch(focus: false)
         case "panel-shortcuts": tasks.hideShortcuts()
+        case "panel-tasks-done":
+            for _ in doneForShot { tasks.undo() }
+            CompletedTasks.shared.mode = .afterDelay
         case "panel-edit": tasks.cancelRename()
         case "panel-edit-project":
             tasks.cancelRename()
@@ -142,6 +151,7 @@ enum Snapshot {
     }
 
     private static var emptyContainer: ModelContainer?
+    private static var doneForShot: [UUID] = []
     private static var openMenu: NSMenu?
 
     /// Opens the "…" menu and captures the panel with the menu over it,

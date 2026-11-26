@@ -17,6 +17,10 @@ public final class TaskStore {
     /// Called after every change, including undo and redo, with the task it touched.
     public var onChange: ((UUID?) -> Void)?
     public var now: () -> Date
+    /// S-043 «Никогда (вниз списка)»: tasks done at or after this date stay
+    /// in the tree, at the bottom of their project, and are not in History
+    /// yet. nil in the other modes: a done task leaves the list.
+    public var keepsDoneSince: Date?
 
     public init(context: ModelContext, undoManager: UndoManager = TaskUndoManager(), now: @escaping () -> Date = { .now }) {
         self.context = context
@@ -197,7 +201,13 @@ public final class TaskStore {
 
     /// The tree as the Tasks page shows it; `held` are done tasks still in their grace.
     public func tree(holding held: Set<UUID> = []) -> TaskTree {
-        TaskTree(context: context, held: held)
+        TaskTree(context: context, held: held, keepingDoneSince: keepsDoneSince)
+    }
+
+    /// True when a done task still stays in the list (S-043 «Никогда»).
+    public func keepsInList(_ task: TaskItem) -> Bool {
+        guard let since = keepsDoneSince, let done = task.completedAt, task.deletedAt == nil else { return false }
+        return done >= since
     }
 
     // MARK: S-011, S-012 New project
@@ -544,25 +554,25 @@ public final class TaskStore {
         record(name, item: .task(task), undo: undo, redo: redo)
     }
 
-    private func record(_ name: String, item: TreeItem,
+    func record(_ name: String, item: TreeItem?,
                         undo: @escaping (TaskStore) -> Void, redo: @escaping (TaskStore) -> Void) {
         save()
         undoManager.beginUndoGrouping()
         register(name, item: item, undo: undo, redo: redo)
         undoManager.endUndoGrouping()
-        onChange?(item.uid)
+        onChange?(item?.uid)
     }
 
     /// Undo runs `undo` and registers `redo` as its own reverse, and so on:
     /// UndoManager files a registration made during undo on the redo stack.
-    private func register(_ name: String, item: TreeItem,
+    private func register(_ name: String, item: TreeItem?,
                           undo: @escaping (TaskStore) -> Void, redo: @escaping (TaskStore) -> Void) {
         undoManager.registerUndo(withTarget: self) { store in
             undo(store)
             store.save()
             store.register(name, item: item, undo: redo, redo: undo)
             store.lastUndone = item
-            store.onChange?(item.uid)
+            store.onChange?(item?.uid)
         }
         undoManager.setActionName(name)
     }
