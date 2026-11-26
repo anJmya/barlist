@@ -8,14 +8,46 @@ struct HistoryView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            HistoryFilterPicker(history: history)
+                .frame(maxWidth: .infinity)
+                .gridProbe("history-filter", area: "panel", edge: nil)
+                .padding(.horizontal, Space.lg)
+                .padding(.top, Space.sm)
             HistoryList(controller: controller)
                 .overlay {
                     if history.rows.isEmpty {
-                        ContentUnavailableView("История пуста", systemImage: "clock",
-                                               description: Text("Здесь появятся выполненные и удалённые задачи"))
+                        let empty = history.emptyState
+                        ContentUnavailableView(empty.title, systemImage: empty.symbol,
+                                               description: empty.text.map { Text($0) })
                             .allowsHitTesting(false)
                     }
                 }
+        }
+    }
+}
+
+/// «Все / Выполненные / Удалённые» (S-021).
+private struct HistoryFilterPicker: View {
+    @Bindable var history: HistoryController
+
+    var body: some View {
+        Picker("Фильтр Истории", selection: $history.filter) {
+            ForEach(HistoryFilter.allCases) { filter in
+                Text(filter.title).tag(filter).help(Self.help(filter))
+            }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .controlSize(.small)
+        .fixedSize()
+        .accessibilityLabel("Фильтр Истории")
+    }
+
+    static func help(_ filter: HistoryFilter) -> String {
+        switch filter {
+        case .all: "Показать всё"
+        case .completed: "Показать только выполненные"
+        case .deleted: "Показать только удалённые"
         }
     }
 }

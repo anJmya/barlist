@@ -57,6 +57,56 @@ extension SelfTest {
         check("S-020 the panel opens on «Задачи» again after closing on History", tasks.page == .tasks)
 
         controller.close()
+        await filterChecks(delegate)
+    }
+
+    // MARK: S-021
+
+    private static func filterChecks(_ delegate: AppDelegate) async {
+        let controller = delegate.panel!
+        let panel = controller.panel!
+        let tasks = delegate.tasks
+        let history = tasks.history
+        func open() async {
+            if panel.isVisible { controller.close() }
+            try? await Task.sleep(for: .seconds(0.4))
+            delegate.statusItem.item.button?.performClick(nil)
+            try? await Task.sleep(for: .seconds(0.3))
+            _ = await waitForKey(panel)
+        }
+        func filterControl() -> NSSegmentedControl? {
+            guard let content = panel.contentView else { return nil }
+            return allViews(NSSegmentedControl.self, in: content).first { $0.segmentCount == 3 }
+        }
+
+        await open()
+        commandKey("2", code: 19, in: panel)
+        await waitUntil { filterControl() != nil }
+        let control = filterControl()
+        check("S-021 «Все / Выполненные / Удалённые» above the History list",
+              control.map { c in (0..<c.segmentCount).map { c.label(forSegment: $0) ?? "" } } == ["Все", "Выполненные", "Удалённые"]
+              && control?.selectedSegment == 0)
+        // A click on «Удалённые», through the control's own action.
+        control?.selectedSegment = 2
+        if let control, let action = control.action { NSApp.sendAction(action, to: control.target, from: control) }
+        await waitUntil { history.filter == .deleted }
+        check("S-021 «Удалённые» shows only deleted lines", history.filter == .deleted && !history.rows.isEmpty
+              && history.rows.allSatisfy(\.isDeleted) && history.rows.count == history.entries.filter(\.isDeleted).count)
+        history.filter = .completed
+        check("S-021 «Выполненные» shows only done lines", !history.rows.isEmpty && history.rows.allSatisfy { $0.kind == .completed })
+        history.filter = .deleted
+        await open()
+        commandKey("2", code: 19, in: panel)
+        await waitUntil { filterControl() != nil }
+        await waitUntil { filterControl()?.selectedSegment == 2 }
+        check("S-021 the filter is remembered until the next open", history.filter == .deleted && filterControl()?.selectedSegment == 2
+              && history.rows.allSatisfy(\.isDeleted))
+        history.filter = .all
+        controller.close()
+    }
+
+    static func allViews<T: NSView>(_ type: T.Type, in view: NSView) -> [T] {
+        ((view as? T).map { [$0] } ?? []) + view.subviews.flatMap { allViews(type, in: $0) }
     }
 
     /// ⌘ and a key, by key position (digits and letters in any layout).

@@ -152,3 +152,41 @@ struct HistoryTests {
         #expect(History.time(now, calendar: calendar) == "15:00")
     }
 }
+
+@MainActor
+@Suite("S-021 Filter History")
+struct HistoryFilterTests {
+    @Test("«Удалённые» shows only deleted events of tasks deleted now")
+    func deletedOnly() throws {
+        let f = try HistoryFixture()
+        let done = try f.add("Сделано")
+        let gone = try f.add("Удалено")
+        let back = try f.add("Было удалено")
+        f.complete(done)
+        f.delete(gone)
+        f.delete(back)
+        // Back in the tree some other way: its deleted event stays in the journal.
+        back.deletedAt = nil
+        let deleted = f.store.history(.deleted)
+        #expect(deleted.map(\.taskUID) == [gone.uid])
+        #expect(deleted.allSatisfy { $0.kind == .deleted })
+        let events = try f.context.fetch(FetchDescriptor<TaskEvent>()).filter { $0.kind == .deleted }
+        #expect(events.count == 2)
+    }
+
+    @Test("«Выполненные» shows only done tasks, «Все» both, newest first")
+    func completedAndAll() throws {
+        let f = try HistoryFixture()
+        let a = try f.add("А")
+        let b = try f.add("Б")
+        let c = try f.add("В")
+        f.complete(a)
+        f.delete(b)
+        f.complete(c)
+        f.delete(c)
+        #expect(f.store.history(.completed).map(\.title) == ["А"])
+        #expect(f.store.history(.all).map(\.title) == ["В", "Б", "А"])
+        #expect(f.store.history(.deleted).map(\.title) == ["В", "Б"])
+        #expect(HistoryFilter.allCases.map(\.title) == ["Все", "Выполненные", "Удалённые"])
+    }
+}

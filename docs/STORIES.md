@@ -241,9 +241,15 @@ As the user, I pick "All", "Completed" or "Deleted" above the History list.
 Screens: panel-history
 Depends: S-020
 Acceptance:
-- [unit] Фильтр «Удалённые» показывает только события `deleted` задач, которые сейчас удалены.
-- [self] Выбор фильтра запоминается до следующего открытия.
-Status: todo
+- [x] [unit] Фильтр «Удалённые» показывает только события `deleted` задач, которые сейчас удалены.
+- [x] [self] Выбор фильтра запоминается до следующего открытия. (the self-test picks «Удалённые» through the control's action, closes and opens the panel)
+UX:
+- Flow: на странице «История» клик по «Все», «Выполненные» или «Удалённые» над списком -> список сразу сужается, выделение снимается -> фильтр остаётся тем же при следующем открытии Истории и после перезапуска
+- Surface: inline, второй segmented control под переключателем страниц, маленький размер (одно значение на экране)
+- States: «Выполненные» без строк: значок галочки, «Выполненных задач нет»; «Удалённые» без строк: значок корзины, «Удалённых задач нет»; «Все» без строк: «История пуста» из S-020
+- Words: «Все», «Выполненные», «Удалённые»; подсказки «Показать всё», «Показать только выполненные», «Показать только удалённые»
+- Access: системный segmented control, VoiceOver «Фильтр Истории»; выбор доступен по Tab
+Status: done (also kept in UserDefaults for the next launch; test runs keep it in memory. Unverified by hand: a real click on a segment, Tab to the control, VoiceOver)
 
 ### S-022 Вернуть задачу из Истории
 As the user, I click "Restore" on a History row (or press Command-R) and the task returns to its project as open.

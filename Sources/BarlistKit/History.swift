@@ -116,3 +116,35 @@ extension TaskStore {
         History.entries(in: context)
     }
 }
+
+/// «Все / Выполненные / Удалённые» above the History list (S-021).
+public enum HistoryFilter: String, CaseIterable, Sendable, Identifiable {
+    case all, completed, deleted
+    public var id: String { rawValue }
+
+    public var title: String {
+        switch self {
+        case .all: "Все"
+        case .completed: "Выполненные"
+        case .deleted: "Удалённые"
+        }
+    }
+
+    /// True when the line belongs on the page under this filter. Lines are
+    /// already one per task in its state now, so «Удалённые» shows only
+    /// `deleted` events of tasks that are deleted now.
+    public func includes(_ entry: HistoryEntry) -> Bool {
+        switch self {
+        case .all: true
+        case .completed: entry.kind == .completed
+        case .deleted: entry.kind == .deleted
+        }
+    }
+}
+
+extension TaskStore {
+    /// The History lines under a filter, newest first (S-021).
+    public func history(_ filter: HistoryFilter) -> [HistoryEntry] {
+        history().filter(filter.includes)
+    }
+}

@@ -36,8 +36,23 @@ final class HistoryController {
     private(set) var selection: UUID?
     /// Changes when the selection moves by keyboard, so the list scrolls to it.
     private(set) var scrollRequest = 0
+    /// «Все / Выполненные / Удалённые» (S-021). Remembered for the next open
+    /// and the next launch; test and snapshot runs keep it in memory only.
+    var filter: HistoryFilter = HistoryController.savedFilter {
+        didSet {
+            guard filter != oldValue else { return }
+            if !Store.isOverridden { UserDefaults.standard.set(filter.rawValue, forKey: Self.filterKey) }
+            selection = nil
+            reload()
+        }
+    }
     /// The clock for «Сегодня» and «Вчера»; snapshots and tests keep it.
     @ObservationIgnored var now: () -> Date = { .now }
+
+    private static let filterKey = "history.filter"
+    private static var savedFilter: HistoryFilter {
+        Store.isOverridden ? .all : HistoryFilter(rawValue: UserDefaults.standard.string(forKey: filterKey) ?? "") ?? .all
+    }
 
     init(store: TaskStore) {
         self.store = store
@@ -49,12 +64,21 @@ final class HistoryController {
         reload()
     }
 
+    /// What the empty list says (S-020, S-021).
+    var emptyState: (title: String, symbol: String, text: String?) {
+        switch filter {
+        case .all: ("История пуста", "clock", "Здесь появятся выполненные и удалённые задачи")
+        case .completed: ("Выполненных задач нет", "checkmark.circle", nil)
+        case .deleted: ("Удалённых задач нет", "trash", nil)
+        }
+    }
+
     var selectedEntry: HistoryEntry? { rows.first { $0.id == selection } }
 
     func reload() {
         let previousIndex = selection.flatMap { id in rows.firstIndex { $0.id == id } }
         entries = store.history()
-        let shown = entries
+        let shown = entries.filter(filter.includes)
         days = History.days(shown, now: now())
         rows = days.flatMap(\.entries)
         if let selected = selection, !rows.contains(where: { $0.id == selected }) {
