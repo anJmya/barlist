@@ -1,0 +1,270 @@
+import Foundation
+import SwiftData
+
+/// The actions people take on tasks (S-003 to S-007), with History events
+/// and undo. Every view that shows tasks (the «Входящие» list now, the
+/// NSOutlineView tree in M2) calls these, so the rules live in one place.
+///
+/// Each action writes its TaskEvent and registers its reverse on `undoManager`.
+/// Undo puts the task back the way it was and removes the event the action
+/// wrote, so History only shows what really happened. Redo does the action again.
+/// Tasks are found again by `uid`: after an undone add, redo inserts a new
+/// object with the same uid.
+@MainActor
+public final class TaskStore {
+    public let context: ModelContext
+    public let undoManager: UndoManager
+    /// Called after every change, including undo and redo, with the task it touched.
+    public var onChange: ((UUID?) -> Void)?
+    public var now: () -> Date
+
+    public init(context: ModelContext, undoManager: UndoManager = TaskUndoManager(), now: @escaping () -> Date = { .now }) {
+        self.context = context
+        self.undoManager = undoManager
+        self.now = now
+        // Explicit groups: one per action, also with no run loop (unit tests).
+        undoManager.groupsByEvent = false
+    }
+
+    /// Undo action names, shown as «Отменить …» and «Повторить …».
+    public enum ActionName {
+        public static let add = "добавление задачи"
+        public static let complete = "выполнение"
+        public static let uncomplete = "возврат в работу"
+        public static let rename = "переименование"
+        public static let delete = "удаление"
+    }
+
+    // MARK: Reads
+
+    public func task(_ uid: UUID) -> TaskItem? {
+        let match: Predicate<TaskItem> = #Predicate { $0.uid == uid }
+        var descriptor = FetchDescriptor(predicate: match)
+        descriptor.fetchLimit = 1
+        return try? context.fetch(descriptor).first
+    }
+
+    public func project(_ uid: UUID?) -> Project? {
+        guard let uid else { return nil }
+        let match: Predicate<Project> = #Predicate { $0.uid == uid }
+        var descriptor = FetchDescriptor(predicate: match)
+        descriptor.fetchLimit = 1
+        return try? context.fetch(descriptor).first
+    }
+
+    private func event(_ uid: UUID) -> TaskEvent? {
+        let match: Predicate<TaskEvent> = #Predicate { $0.uid == uid }
+        var descriptor = FetchDescriptor(predicate: match)
+        descriptor.fetchLimit = 1
+        return try? context.fetch(descriptor).first
+    }
+
+    /// Open tasks of one list («Входящие» when `project` is nil), in order.
+    public func openTasks(in project: Project? = nil) -> [TaskItem] {
+        guard let project else { return (try? Queries.inboxTasks(in: context)) ?? [] }
+        // A fetch, not `project.tasks`: before a save that array can list a new task twice.
+        let projectUID = project.uid
+        let noDate: Date? = nil
+        let open: Predicate<TaskItem> = #Predicate { task in
+            task.project?.uid == projectUID && (task.completedAt == noDate && task.deletedAt == noDate)
+        }
+        return (try? context.fetch(FetchDescriptor(predicate: open, sortBy: Queries.taskOrder))) ?? []
+    }
+
+    /// The text people typed, ready to be a title: trimmed, nil when nothing is left.
+    public static func cleanTitle(_ text: String) -> String? {
+        let title = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return title.isEmpty ? nil : title
+    }
+
+    // MARK: S-003 Add
+
+    /// Adds a task at the top of `project` («Входящие» when nil). Empty or
+    /// blank text adds nothing and returns nil.
+    @discardableResult
+    public func add(_ text: String, to project: Project? = nil) -> TaskItem? {
+        guard let title = Self.cleanTitle(text) else { return nil }
+        let sortIndex = Ordering.indexAtTop(of: openTasks(in: project).map(\.sortIndex))
+        let snapshot = Snapshot(uid: UUID(), title: title, projectUID: project?.uid, sortIndex: sortIndex, createdAt: now())
+        let eventUID = insert(snapshot)
+        record(ActionName.add, task: snapshot.uid,
+               undo: { store in store.removeInserted(snapshot.uid, event: eventUID) },
+               redo: { store in _ = store.insert(snapshot, eventUID: eventUID) })
+        return self.task(snapshot.uid)
+    }
+
+    /// What it takes to bring a task back after an undone add.
+    private struct Snapshot {
+        let uid: UUID
+        let title: String
+        let projectUID: UUID?
+        let sortIndex: Double
+        let createdAt: Date
+    }
+
+    @discardableResult
+    private func insert(_ snapshot: Snapshot, eventUID: UUID = UUID()) -> UUID {
+        let project = project(snapshot.projectUID)
+        // Insert first, then link: a model created with a relationship to an
+        // inserted project is inserted once more by context.insert.
+        let task = TaskItem(title: snapshot.title, sortIndex: snapshot.sortIndex, createdAt: snapshot.createdAt)
+        task.uid = snapshot.uid
+        context.insert(task)
+        task.project = project
+        writeEvent(.created, for: task, uid: eventUID, date: snapshot.createdAt)
+        return eventUID
+    }
+
+    private func removeInserted(_ uid: UUID, event eventUID: UUID) {
+        if let task = task(uid) { context.delete(task) }
+        if let event = event(eventUID) { context.delete(event) }
+    }
+
+    // MARK: S-004 Complete
+
+    /// Marks the task done (`completed`) or back in work (`uncompleted`).
+    public func setCompleted(_ uid: UUID, _ done: Bool) {
+        guard let task = task(uid), (task.completedAt != nil) != done else { return }
+        let previous = task.completedAt
+        let date = now()
+        let eventUID = UUID()
+        let apply: (TaskStore) -> Void = { store in
+            guard let task = store.task(uid) else { return }
+            task.completedAt = done ? date : nil
+            store.writeEvent(done ? .completed : .uncompleted, for: task, uid: eventUID, date: date)
+        }
+        apply(self)
+        record(done ? ActionName.complete : ActionName.uncomplete, task: uid,
+               undo: { store in
+                   store.task(uid)?.completedAt = previous
+                   store.deleteEvent(eventUID)
+               },
+               redo: apply)
+    }
+
+    // MARK: S-005 Rename
+
+    /// Saves a new title and writes `renamed`. Returns false and changes
+    /// nothing for an empty title; true when the title is unchanged too.
+    @discardableResult
+    public func rename(_ uid: UUID, to text: String) -> Bool {
+        guard let title = Self.cleanTitle(text), let task = task(uid) else { return false }
+        let old = task.title
+        guard title != old else { return true }
+        let eventUID = UUID()
+        let date = now()
+        let apply: (TaskStore) -> Void = { store in
+            guard let task = store.task(uid) else { return }
+            task.title = title
+            store.writeEvent(.renamed, for: task, uid: eventUID, date: date)
+        }
+        apply(self)
+        record(ActionName.rename, task: uid,
+               undo: { store in
+                   store.task(uid)?.title = old
+                   store.deleteEvent(eventUID)
+               },
+               redo: apply)
+        return true
+    }
+
+    // MARK: S-006 Delete
+
+    /// Soft delete: sets `deletedAt` and writes `deleted`; the row stays in
+    /// the store for History. Undo brings it back at its old place.
+    public func delete(_ uid: UUID) {
+        guard let task = task(uid), task.deletedAt == nil else { return }
+        let eventUID = UUID()
+        let date = now()
+        let apply: (TaskStore) -> Void = { store in
+            guard let task = store.task(uid) else { return }
+            task.deletedAt = date
+            store.writeEvent(.deleted, for: task, uid: eventUID, date: date)
+        }
+        apply(self)
+        record(ActionName.delete, task: uid,
+               undo: { store in
+                   store.task(uid)?.deletedAt = nil
+                   store.deleteEvent(eventUID)
+               },
+               redo: apply)
+    }
+
+    // MARK: S-007 Undo and redo
+
+    /// The task the last undo or redo touched, so the list can select it.
+    public private(set) var lastUndoneTask: UUID?
+
+    public func undo() {
+        guard undoManager.canUndo else { return }
+        undoManager.undo()
+    }
+
+    public func redo() {
+        guard undoManager.canRedo else { return }
+        undoManager.redo()
+    }
+
+    // MARK: Helpers
+
+    private func writeEvent(_ kind: TaskEventKind, for task: TaskItem, uid: UUID, date: Date) {
+        let event = TaskEvent(kind: kind, taskUID: task.uid, taskTitle: task.title,
+                              projectPath: Queries.path(of: task.project), date: date)
+        event.uid = uid
+        context.insert(event)
+    }
+
+    private func deleteEvent(_ uid: UUID) {
+        if let event = event(uid) { context.delete(event) }
+    }
+
+    private func save() {
+        try? context.save()
+    }
+
+    /// Saves the action just done, registers its reverse as one undo step,
+    /// and tells the views.
+    private func record(_ name: String, task: UUID,
+                        undo: @escaping (TaskStore) -> Void, redo: @escaping (TaskStore) -> Void) {
+        save()
+        undoManager.beginUndoGrouping()
+        register(name, task: task, undo: undo, redo: redo)
+        undoManager.endUndoGrouping()
+        onChange?(task)
+    }
+
+    /// Undo runs `undo` and registers `redo` as its own reverse, and so on:
+    /// UndoManager files a registration made during undo on the redo stack.
+    private func register(_ name: String, task: UUID,
+                          undo: @escaping (TaskStore) -> Void, redo: @escaping (TaskStore) -> Void) {
+        undoManager.registerUndo(withTarget: self) { store in
+            undo(store)
+            store.save()
+            store.register(name, task: task, undo: redo, redo: undo)
+            store.lastUndoneTask = task
+            store.onChange?(task)
+        }
+        undoManager.setActionName(name)
+    }
+}
+
+/// An UndoManager whose menu titles read «Отменить удаление» and «Повторить
+/// удаление», and plain «Отменить» / «Повторить» when there is nothing to name
+/// (glossary: Отменить / Повторить). The app has no Russian Foundation strings.
+public final class TaskUndoManager: UndoManager {
+    override public var undoMenuItemTitle: String {
+        canUndo ? undoMenuTitle(forUndoActionName: undoActionName) : "Отменить"
+    }
+
+    override public var redoMenuItemTitle: String {
+        canRedo ? redoMenuTitle(forUndoActionName: redoActionName) : "Повторить"
+    }
+
+    override public func undoMenuTitle(forUndoActionName actionName: String) -> String {
+        actionName.isEmpty ? "Отменить" : "Отменить \(actionName)"
+    }
+
+    override public func redoMenuTitle(forUndoActionName actionName: String) -> String {
+        actionName.isEmpty ? "Повторить" : "Повторить \(actionName)"
+    }
+}
