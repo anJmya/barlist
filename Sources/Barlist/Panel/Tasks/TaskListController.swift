@@ -15,8 +15,23 @@ final class TaskListController {
     private(set) var visible: [TreeItem] = [.inbox]
     /// The tasks of «Входящие» on screen, in order (the M1 list).
     var rows: [TaskItem] { tree.children(of: .inbox).compactMap { $0.uid.flatMap(tree.task) } }
+    /// The whole tree, whatever the search shows (S-032).
+    private(set) var fullTree = TaskTree()
     /// Nothing at all yet: no tasks in «Входящие» and no projects.
-    var isEmpty: Bool { tree.children(of: nil).count == 1 && tree.children(of: .inbox).isEmpty }
+    var isEmpty: Bool { fullTree.children(of: nil).count == 1 && fullTree.children(of: .inbox).isEmpty }
+    /// «Поиск в задачах» is on screen instead of «Новая задача» (S-032).
+    private(set) var isSearching = false
+    /// What «Поиск в задачах» holds; the tree shows only what it finds.
+    var searchQuery = "" {
+        didSet { if searchQuery != oldValue { reload() } }
+    }
+    /// The search narrows the tree now (a query that is not blank).
+    var isFiltering: Bool { isSearching && !Search.words(searchQuery).isEmpty }
+    /// Projects closed with ← during a search. Only for the search: the
+    /// projects' own open state stays as it was, so Esc puts it all back.
+    @ObservationIgnored private var closedWhileSearching: Set<TreeItem> = []
+    @ObservationIgnored weak var searchField: NSSearchField?
+    @ObservationIgnored private var wantsSearchFocus = false
     private(set) var selection: TreeItem?
     var selectedTask: UUID? { if case .task(let uid) = selection { uid } else { nil } }
     /// The row whose title is being edited inline (S-005, S-011).
@@ -79,7 +94,10 @@ final class TaskListController {
     }
 
     var undoManager: UndoManager { store.undoManager }
-    private var window: NSWindow? { addField?.window }
+    /// The panel. The add field is gone while «Поиск в задачах» is on screen (S-032).
+    private var window: NSWindow? {
+        addField?.window ?? searchField?.window ?? history.searchField?.window ?? NSApp.windows.first { $0 is BarlistPanel }
+    }
 
     // MARK: Rows
 
@@ -89,7 +107,8 @@ final class TaskListController {
             guard let task = store.task(uid) else { return false }
             return task.completedAt != nil && task.deletedAt == nil
         }
-        tree = store.tree(holding: completing)
+        fullTree = store.tree(holding: completing)
+        tree = isFiltering ? fullTree.filtered(matching: searchQuery) : fullTree
         visible = tree.visibleRows(isExpanded: isExpanded)
         if let selected = selection, !visible.contains(selected) {
             // The selected row left: select its neighbor, so the next ⌘⌫ or Space works at once.
@@ -106,7 +125,8 @@ final class TaskListController {
     func isCompleted(_ task: TaskItem) -> Bool { task.completedAt != nil }
 
     func isExpanded(_ item: TreeItem) -> Bool {
-        switch item {
+        if isFiltering { return item.isContainer && !closedWhileSearching.contains(item) }
+        return switch item {
         case .inbox: inboxExpanded
         case .project(let uid): tree.project(uid)?.isExpanded ?? false
         case .task: false
@@ -131,7 +151,9 @@ final class TaskListController {
     }
 
     /// Focus in the add field, keeping the selection as the place new tasks go (S-013).
+    /// During a search the field above the tree is «Поиск в задачах».
     func focusAddField() {
+        if isSearching { return focusSearchField() }
         guard let addField, let window = addField.window else {
             wantsAddFocus = true
             return
@@ -150,6 +172,51 @@ final class TaskListController {
     /// The list takes the keyboard: no text field is editing.
     func focusList() {
         if let window, window.firstResponder is NSText { window.makeFirstResponder(nil) }
+    }
+
+    // MARK: S-032 Search
+
+    /// ⌘F or «Найти…»: «Поиск в задачах» takes the place of «Новая задача»;
+    /// on History, the cursor goes to «Поиск в Истории».
+    func beginSearch() {
+        if page == .history { return history.focusSearch() }
+        finishRename()
+        if !isSearching {
+            isSearching = true
+            closedWhileSearching = []
+            selection = nil
+        }
+        focusSearchField()
+    }
+
+    /// Esc: the whole tree again, projects open and closed as before, the cursor in «Новая задача».
+    func endSearch(focus: Bool = true) {
+        guard isSearching else { return }
+        finishRename()
+        isSearching = false
+        closedWhileSearching = []
+        selection = nil
+        if searchQuery.isEmpty { reload() } else { searchQuery = "" }
+        if focus { focusAddField() }
+    }
+
+    func focusSearchField() {
+        guard let searchField, let window = searchField.window else {
+            wantsSearchFocus = true
+            return
+        }
+        wantsSearchFocus = false
+        // The same field can come back for the next search, with the last query in it.
+        if searchField.stringValue != searchQuery { searchField.stringValue = searchQuery }
+        if searchField.currentEditor() == nil {
+            window.makeFirstResponder(searchField)
+            searchField.currentEditor()?.selectedRange = NSRange(location: (searchField.stringValue as NSString).length, length: 0)
+        }
+    }
+
+    func searchFieldAppeared(_ field: NSSearchField) {
+        searchField = field
+        if wantsSearchFocus { focusSearchField() }
     }
 
     func select(_ item: TreeItem?) {
@@ -332,11 +399,13 @@ final class TaskListController {
 
     /// ⇧⌘N or «Новый проект»: inside the selected project, else at the top level.
     func newProjectCommand() {
+        endSearch(focus: false)
         if case .project(let uid) = selection { newSubproject(in: uid) } else { newSubproject(in: nil) }
     }
 
     /// «Новый подпроект» on a project, or a top-level project for nil.
     func newSubproject(in parent: UUID?) {
+        endSearch(focus: false)
         finishRename()
         let project = store.beginNewProject(in: parent)
         newProject = project.uid
@@ -370,7 +439,7 @@ final class TaskListController {
 
     /// ⌘↑ ⌘↓ ⌘] ⌘[ on the selected row. The row stays selected and on screen.
     func moveSelected(_ direction: TaskStore.MoveDirection) {
-        guard let item = selection else { return }
+        guard let item = selection, !isFiltering else { return }
         finishRename()
         guard store.move(item, direction) else { return }
         // A task taken out of a top-level project lands in «Входящие».
@@ -383,7 +452,7 @@ final class TaskListController {
     }
 
     func canMoveSelected(_ direction: TaskStore.MoveDirection) -> Bool {
-        selection.map { store.canMove($0, direction) } ?? false
+        !isFiltering && (selection.map { store.canMove($0, direction) } ?? false)
     }
 
     // MARK: Tooltips
@@ -402,6 +471,13 @@ final class TaskListController {
     func setExpanded(_ item: TreeItem, _ expanded: Bool, subtree: Bool = false) {
         guard item.isContainer else { return }
         let items = [item] + (subtree ? tree.descendantProjects(of: item) : [])
+        if isFiltering {
+            // Only for the search; the projects keep their own open state.
+            if expanded { closedWhileSearching.subtract(items) } else { closedWhileSearching.formUnion(items) }
+            if !expanded, let selection, tree.isDescendant(selection, of: item) { self.selection = item }
+            reload()
+            return
+        }
         if items.contains(.inbox) { inboxExpanded = expanded }
         store.setExpanded(items.compactMap { $0.isProject ? $0.uid : nil }, expanded)
         if !expanded, let selection, tree.isDescendant(selection, of: item) {
@@ -464,6 +540,7 @@ final class TaskListController {
         // page keeps its filter (S-021).
         page = .tasks
         history.query = ""
+        endSearch(focus: false)
         typeSelect.reset()
         reload()
         focusNewTask()
@@ -522,6 +599,7 @@ final class TaskListController {
     /// «Задачи / История», ⌘1 and ⌘2.
     func show(_ page: PanelPage) {
         guard page != self.page else { return }
+        endSearch(focus: false)
         finishRename()
         self.page = page
         switch page {
@@ -577,6 +655,8 @@ final class TaskListController {
             moveSelected(direction)
         case (48, []):                                            // Tab: to the add field, target kept
             focusAddField()
+        case (53, []) where isSearching:                          // Esc ends the search (S-032)
+            endSearch()
         default:
             return typeSelect(event, mods: mods)
         }
@@ -608,6 +688,7 @@ final class TaskListController {
         switch (event.keyCode, mods) {
         case (18, [.command]): show(.tasks); return true          // ⌘1, by key position
         case (19, [.command]): show(.history); return true        // ⌘2
+        case (3, [.command]): beginSearch(); return true          // ⌘F, by key position (S-032)
         case (15, [.command]) where page == .history:             // ⌘R
             restoreSelected()
             return true

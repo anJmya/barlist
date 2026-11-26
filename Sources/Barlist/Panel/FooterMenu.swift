@@ -15,6 +15,7 @@ enum FooterMenu {
         menu.autoenablesItems = false
         let undo = controller.undoManager
         menu.addItem(item("Новый проект", key: "n", modifiers: [.command, .shift]) { controller.newProjectCommand() })
+        menu.addItem(item("Найти…", key: "f") { controller.beginSearch() })
         menu.addItem(.separator())
         // The selected row (S-005, S-006, S-015 to S-018).
         let hasRow = controller.canDeleteSelected

@@ -12,7 +12,7 @@ import SwiftUI
 /// APP_SNAPSHOT_PAGES=panel-tasks limits the pages.
 enum Snapshot {
     /// Page names from docs/STORIES.md ("Screens:"), plus the icon itself.
-    static let pages = ["panel-tasks", "panel-tasks-empty", "panel-tasks-deep", "panel-edit", "panel-edit-project",
+    static let pages = ["panel-tasks", "panel-tasks-empty", "panel-tasks-deep", "panel-tasks-search", "panel-edit", "panel-edit-project",
                         "panel-footer-menu", "panel-menu", "status-item"] + historyPages
 
     static func runIfRequested(delegate: AppDelegate) {
@@ -94,6 +94,12 @@ enum Snapshot {
             if let deep = tasks.tree.tasks.values.first(where: { $0.title.hasPrefix("Сделать вариант") }) {
                 tasks.select(task: deep.uid)
             }
+        case "panel-tasks-search":
+            // S-032: ⌘F, «икон» typed: Иконки with all inside it, and the task about icons, under their projects.
+            tasks.beginSearch()
+            tasks.searchQuery = "икон"
+            try? await Task.sleep(for: .seconds(0.2))
+            tasks.searchField?.stringValue = "икон"
         case "panel-edit":
             if let first = tasks.rows.first { tasks.select(task: first.uid); tasks.beginRename(task: first.uid) }
         case "panel-edit-project":
@@ -119,6 +125,7 @@ enum Snapshot {
         case "panel-tasks-deep":
             tasks.setExpanded(.inbox, true)
             if let work { tasks.setExpanded(work, false, subtree: true) }
+        case "panel-tasks-search": tasks.endSearch(focus: false)
         case "panel-edit": tasks.cancelRename()
         case "panel-edit-project":
             tasks.cancelRename()

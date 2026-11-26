@@ -47,14 +47,26 @@ struct PanelContentView: View {
 extension PanelContentView {
     /// «Задачи»: «Новая задача» over the tree.
     @ViewBuilder fileprivate var tasksPage: some View {
-        AddTaskField(controller: controller)
-            .gridProbe("new-task", area: "panel", edge: nil)
-            .padding(.horizontal, Space.lg)
-            .padding(.top, Space.sm)
-            .padding(.bottom, Space.sm)
+        Group {
+            // S-032: «Поиск в задачах» in the same place, so nothing below moves.
+            if controller.isSearching {
+                TaskSearchField(controller: controller)
+                    .gridProbe("task-search", area: "panel", edge: nil)
+            } else {
+                AddTaskField(controller: controller)
+                    .gridProbe("new-task", area: "panel", edge: nil)
+            }
+        }
+        .padding(.horizontal, Space.lg)
+        .padding(.top, Space.sm)
+        .padding(.bottom, Space.sm)
         TaskTreeView(controller: controller)
             .overlay {
-                if controller.isEmpty {
+                if controller.isFiltering && controller.visible.isEmpty {
+                    ContentUnavailableView("Ничего не найдено", systemImage: "magnifyingglass",
+                                           description: Text("Нет задач по запросу «\(controller.searchQuery.trimmingCharacters(in: .whitespaces))»"))
+                        .allowsHitTesting(false)
+                } else if controller.isEmpty {
                     ContentUnavailableView("Задач нет", systemImage: "checkmark.circle",
                                            description: Text("Напишите задачу в поле выше и нажмите Return"))
                         .padding(.top, TaskRow.height)

@@ -145,6 +145,43 @@ public struct TaskTree {
         return depth
     }
 
+    /// S-032: the tree narrowed to what `query` finds. A task or project
+    /// matches when every word of the query is in its title or in the titles
+    /// of the projects above it (History's rule: no case, «ё» as «е»), so a
+    /// found project brings everything inside it. The projects above a match
+    /// stay, to show where it is; «Входящие» stays only with a match in it.
+    /// Open counts stay those of the whole tree. A blank query changes nothing.
+    public func filtered(matching query: String) -> TaskTree {
+        let words = Search.words(query)
+        guard !words.isEmpty else { return self }
+        var kept: Set<TreeItem> = []
+        func walk(_ item: TreeItem, path: String) -> Bool {
+            let title = self.title(of: item)
+            let text = "\(path) \(title)"
+            var keep = Search.matches(words, in: text)
+            for child in children(of: item) where walk(child, path: text) { keep = true }
+            if keep { kept.insert(item) }
+            return keep
+        }
+        for top in children(of: nil) { _ = walk(top, path: "") }
+        var result = self
+        result.children = children.reduce(into: [:]) { list, entry in
+            guard entry.key == nil || kept.contains(entry.key!) else { return }
+            list[entry.key] = entry.value.filter(kept.contains)
+        }
+        result.parents = parents.filter { kept.contains($0.key) }
+        return result
+    }
+
+    /// «Входящие», or the title of a project or task.
+    public func title(of item: TreeItem) -> String {
+        switch item {
+        case .inbox: "Входящие"
+        case .project(let uid): projects[uid]?.title ?? ""
+        case .task(let uid): tasks[uid]?.title ?? ""
+        }
+    }
+
     /// The rows on screen, top to bottom, given which containers are open.
     public func visibleRows(isExpanded: (TreeItem) -> Bool) -> [TreeItem] {
         var rows: [TreeItem] = []

@@ -7,6 +7,18 @@ public enum Search {
     public static func fold(_ text: String) -> String {
         text.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: Locale(identifier: "ru_RU"))
     }
+
+    /// The folded words of a query; none for a blank one.
+    public static func words(_ query: String) -> [Substring] {
+        fold(query).split(whereSeparator: \.isWhitespace)
+    }
+
+    /// True when every word is somewhere in `text`, in any order. No words match everything.
+    public static func matches(_ words: [Substring], in text: String) -> Bool {
+        guard !words.isEmpty else { return true }
+        let folded = fold(text)
+        return words.allSatisfy { folded.contains($0) }
+    }
 }
 
 /// Type-select in the tree (S-031), as in a Finder list: letters typed

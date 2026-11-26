@@ -154,10 +154,7 @@ extension History {
     /// path, ignoring case and diacritics («ё» finds «е», «e» finds «é»).
     /// A blank query matches everything.
     public static func matches(_ entry: HistoryEntry, query: String) -> Bool {
-        let words = fold(query).split(whereSeparator: \.isWhitespace)
-        guard !words.isEmpty else { return true }
-        let text = fold("\(entry.title) \(entry.projectPath) \(shownPath(entry.projectPath))")
-        return words.allSatisfy { text.contains($0) }
+        Search.matches(Search.words(query), in: "\(entry.title) \(entry.projectPath) \(shownPath(entry.projectPath))")
     }
 
     /// Lower case with no diacritics, the way search compares text.

@@ -1,7 +1,7 @@
 # Barlist stories
 
 Источник: [BRIEF.md](BRIEF.md), [research/menubar-todo.md](research/menubar-todo.md). Приложения-образца нет. Колонка `Screens:` называет страницы snapshot-режима:
-`panel-tasks`, `panel-tasks-empty`, `panel-tasks-deep` (дерево 5 уровней), `panel-edit`, `panel-edit-project` (новый подпроект с полем названия), `panel-footer-menu` (меню «…» открыто), `panel-history`, `panel-history-search`, `panel-history-clear` (диалог «Очистить Историю?»), `panel-menu` (контекстное меню), `settings`.
+`panel-tasks`, `panel-tasks-empty`, `panel-tasks-deep` (дерево 5 уровней), `panel-tasks-search` (поиск в задачах), `panel-edit`, `panel-edit-project` (новый подпроект с полем названия), `panel-footer-menu` (меню «…» открыто), `panel-history`, `panel-history-search`, `panel-history-clear` (диалог «Очистить Историю?»), `panel-menu` (контекстное меню), `settings`.
 
 Метки проверки: `[snap]` снимок, `[unit]` юнит-тест, `[self]` self-test, `[manual]` человек должен попробовать сам.
 
@@ -332,12 +332,19 @@ Status: done (type-select works on the rows on screen, like Finder; Space always
 
 ### S-032 Отфильтровать задачи поиском
 As the user, I press Command-F on the Tasks page and type; the tree shows only matching tasks with their parent projects expanded.
-Screens: panel-tasks
+Screens: panel-tasks-search
 Depends: S-010
 Acceptance:
-- [unit] Совпадения по названию задачи и проекта; родительские проекты остаются видны.
-- [self] Esc очищает поиск и возвращает прежнее состояние раскрытия.
-Status: todo
+- [x] [unit] Совпадения по названию задачи и проекта; родительские проекты остаются видны.
+- [x] [self] Esc очищает поиск и возвращает прежнее состояние раскрытия. (Esc in the field and in the rows)
+- [x] [snap] Найденное с проектами над ним. (panel-tasks-search, «икон»)
+UX:
+- Flow: страница «Задачи» -> ⌘F или «…» > «Найти…» -> на месте поля «Новая задача» поле «Поиск в задачах», курсор в нём -> печатать: дерево сужается с каждой буквой до подходящих задач и проектов, проекты над ними видны и открыты -> ↓ уходит в строки, там Space, Return, ⌘⌫, ←→ работают как обычно -> Esc (в поле или в строках) очищает поиск: дерево снова целиком, проекты открыты и закрыты как до поиска, курсор в «Новая задача»; закрытие панели, ⌘1/⌘2 и ⇧⌘N тоже заканчивают поиск
+- Surface: inline, системное поле поиска вместо поля добавления (та же строка над деревом, раскладка не прыгает; как поиск в Истории)
+- States: совпадение: каждое слово запроса есть в названии задачи или проекта либо в пути проектов над ней, поэтому найденный проект показывает всё, что в нём; «Входящие» видны, только если в них есть совпадения; ничего нет: значок лупы, «Ничего не найдено» и «Нет задач по запросу «…»»; пустое поле: всё дерево; во время поиска ←→ открывают и закрывают проекты только на время поиска, а ⌘↑ ⌘↓ ⌘] ⌘[ недоступны (соседи строки скрыты, перемещение было бы вслепую); счётчики проектов показывают все открытые задачи, а не только найденные
+- Words: пункт меню «Найти…» (⌘F); плейсхолдер «Поиск в задачах»; «Ничего не найдено»
+- Access: VoiceOver «Поиск в задачах, поле поиска»; поиск не различает регистр и «ё/е», как в Истории; на странице «История» ⌘F ставит курсор в «Поиск в Истории»
+Status: done (the filter lives in BarlistKit, `TaskTree.filtered(matching:)`, with History's matching moved to `Search`. ← and → during a search change only a set kept for the search, never `isExpanded` in the store, which is why Esc can put everything back. Self-test presses ⌘F, types, ↓, ←, Esc in the rows and in the field, and checks the «…» item and ⌘F on History. Unverified by hand: the field's clear button, VoiceOver, a real click into the search field)
 
 ### S-033 Показать список сочетаний клавиш
 As the user, I press Command-/ (or open the footer menu) and see all Barlist shortcuts.

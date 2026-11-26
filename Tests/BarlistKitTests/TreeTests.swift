@@ -224,3 +224,68 @@ struct ExpansionTests {
         #expect(expanded == [false, true, false])
     }
 }
+
+@MainActor
+@Suite("S-032 Filter the tree")
+struct TreeFilterTests {
+    @Test("A task matches by its title; the projects above it stay")
+    func taskMatch() throws {
+        let f = try TreeFixture()
+        let work = try f.project("Работа")
+        let site = try f.project("Сайт", in: work)
+        let home = try f.project("Дом")
+        let page = try #require(f.store.add("Обновить главную страницу", to: site))
+        f.store.add("Отчёт", to: work)
+        f.store.add("Позвонить")
+        f.store.add("Плитка", to: home)
+        let tree = f.store.tree().filtered(matching: "главную")
+        #expect(f.titles(tree, nil) == ["Работа"])
+        #expect(f.titles(tree, .project(work.uid)) == ["Сайт"])
+        #expect(tree.children(of: .project(site.uid)) == [.task(page.uid)])
+        #expect(tree.contains(.task(page.uid)) && !tree.contains(.project(home.uid)))
+        #expect(tree.parent(of: .task(page.uid)) == .project(site.uid))
+    }
+
+    @Test("A project matches by its title and brings everything inside it")
+    func projectMatch() throws {
+        let f = try TreeFixture()
+        let work = try f.project("Работа")
+        let site = try f.project("Сайт", in: work)
+        let design = try f.project("Дизайн", in: site)
+        f.store.add("Шрифт", to: design)
+        f.store.add("Главная", to: site)
+        f.store.add("Отчёт", to: work)
+        let tree = f.store.tree().filtered(matching: "сайт")
+        #expect(f.titles(tree, .project(work.uid)) == ["Сайт"])
+        #expect(f.titles(tree, .project(site.uid)) == ["Дизайн", "Главная"])
+        #expect(f.titles(tree, .project(design.uid)) == ["Шрифт"])
+        // Open counts stay those of the whole tree.
+        #expect(tree.openCount(.project(work.uid)) == 3)
+    }
+
+    @Test("Every word must match, in the title or the path, ignoring case and «ё»")
+    func wordsAndFolding() throws {
+        let f = try TreeFixture()
+        let work = try f.project("Работа")
+        let task = try #require(f.store.add("Купить ёлку", to: work))
+        f.store.add("Купить хлеб")
+        let tree = f.store.tree()
+        #expect(tree.filtered(matching: "ЕЛКУ").contains(.task(task.uid)))
+        #expect(f.titles(tree.filtered(matching: "работа купить"), .project(work.uid)) == ["Купить ёлку"])
+        #expect(f.titles(tree.filtered(matching: "купить"), nil) == ["Входящие", "Работа"])
+        #expect(f.titles(tree.filtered(matching: "купить работа"), nil) == ["Работа"])
+    }
+
+    @Test("«Входящие» stays only with a match; no match leaves an empty tree; blank changes nothing")
+    func inboxAndBlank() throws {
+        let f = try TreeFixture()
+        try f.project("Работа")
+        f.store.add("Позвонить")
+        let tree = f.store.tree()
+        #expect(f.titles(tree.filtered(matching: "работа"), nil) == ["Работа"])
+        #expect(f.titles(tree.filtered(matching: "входящие"), .inbox) == ["Позвонить"])
+        #expect(tree.filtered(matching: "нет такого").children(of: nil).isEmpty)
+        #expect(f.titles(tree.filtered(matching: "  "), nil) == f.titles(tree, nil))
+        #expect(tree.filtered(matching: "нет такого").visibleRows { _ in true }.isEmpty)
+    }
+}
