@@ -40,11 +40,20 @@ enum FooterMenu {
         let undo = controller.undoManager
         menu.addItem(restoreItem(enabled: controller.canRestoreSelected) { controller.restoreSelected() })
         menu.addItem(.separator())
+        // S-021 without the mouse (S-031): the filter, ⌥⌘1 to ⌥⌘3.
+        for (index, filter) in HistoryFilter.allCases.enumerated() {
+            let entry = item(filter.title, key: "\(index + 1)", modifiers: [.command, .option]) { controller.history.filter = filter }
+            entry.state = controller.history.filter == filter ? .on : .off
+            menu.addItem(entry)
+        }
+        menu.addItem(.separator())
         menu.addItem(item(undo.undoMenuItemTitle, key: "z", enabled: undo.canUndo) { controller.undo() })
         menu.addItem(item(undo.redoMenuItemTitle, key: "z", modifiers: [.command, .shift], enabled: undo.canRedo) { controller.redo() })
         menu.addItem(.separator())
-        // S-024: no shortcut on purpose; it erases for good and asks first.
-        menu.addItem(item("Очистить Историю…", key: "", enabled: controller.canClearHistory) { controller.confirmClearHistory() })
+        // S-024: it erases for good, so it asks first; ⇧⌘⌫ as «Очистить Корзину» in Finder (S-031).
+        menu.addItem(item("Очистить Историю…", key: "\u{8}", modifiers: [.command, .shift], enabled: controller.canClearHistory) {
+            controller.confirmClearHistory()
+        })
         menu.addItem(.separator())
         menu.addItem(item("Настройки…", key: ",", enabled: controller.openSettings != nil) { controller.showSettings() })
         menu.addItem(.separator())

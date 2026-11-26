@@ -92,9 +92,17 @@ extension SelfTest {
         await waitUntil { history.filter == .deleted }
         check("S-021 «Удалённые» shows only deleted lines", history.filter == .deleted && !history.rows.isEmpty
               && history.rows.allSatisfy(\.isDeleted) && history.rows.count == history.entries.filter(\.isDeleted).count)
-        history.filter = .completed
+        // S-031: the filter from the keyboard, ⌥⌘2 and ⌥⌘3, also in the «…» menu.
+        commandKey("2", code: 19, option: true, in: panel)
         check("S-021 «Выполненные» shows only done lines", !history.rows.isEmpty && history.rows.allSatisfy { $0.kind == .completed })
-        history.filter = .deleted
+        await waitUntil { filterControl()?.selectedSegment == 1 }
+        check("S-031 ⌥⌘2 picks «Выполненные», and the control follows", history.filter == .completed && filterControl()?.selectedSegment == 1)
+        let filterItems = FooterMenu.make(for: tasks).items.filter { $0.keyEquivalentModifierMask == [.command, .option] }
+        check("S-031 the History «…» menu has «Все» ⌥⌘1, «Выполненные» ⌥⌘2, «Удалённые» ⌥⌘3, the current one ticked",
+              filterItems.map(\.title) == ["Все", "Выполненные", "Удалённые"] && filterItems.map(\.keyEquivalent) == ["1", "2", "3"]
+              && filterItems.map(\.state) == [.off, .on, .off])
+        commandKey("3", code: 20, option: true, in: panel)
+        check("S-031 ⌥⌘3 picks «Удалённые»", history.filter == .deleted)
         await open()
         commandKey("2", code: 19, in: panel)
         await waitUntil { filterControl() != nil }
@@ -296,8 +304,9 @@ extension SelfTest {
         let counts = store.clearHistoryCounts()
         let deletedUIDs = Set(allTasks().filter { $0.deletedAt != nil }.map(\.uid))
         let doneUIDs = Set(allTasks().filter { $0.deletedAt == nil && $0.completedAt != nil }.map(\.uid))
-        check("S-024 «Очистить Историю…» is in the «…» menu on History, with no shortcut",
-              clearItem()?.isEnabled == true && clearItem()?.keyEquivalent == "" && counts.deleted > 1 && counts.completed > 1,
+        check("S-024 S-031 «Очистить Историю…» is in the «…» menu on History, with ⇧⌘⌫",
+              clearItem()?.isEnabled == true && clearItem()?.keyEquivalent == "\u{8}"
+              && clearItem()?.keyEquivalentModifierMask == [.command, .shift] && counts.deleted > 1 && counts.completed > 1,
               "\(counts)")
         run(clearItem())
         await waitUntil { panel.attachedSheet != nil }
@@ -327,8 +336,10 @@ extension SelfTest {
                                                                     "5 задач будут стёрты навсегда", "21 задача будет стёрта навсегда",
                                                                     "12 задач будут стёрты навсегда"])
 
-        run(clearItem())
+        // S-031: the same dialog from the keyboard.
+        commandKey("\u{7f}", code: 51, shift: true, in: panel)
         await waitUntil { panel.attachedSheet != nil }
+        check("S-031 ⇧⌘⌫ on History opens «Очистить Историю?»", tasks.clearDialog != nil && panel.attachedSheet != nil)
         tasks.clearDialog?.clearButton.performClick(nil)
         await waitUntil { panel.attachedSheet == nil }
         check("S-024 «Очистить» erases deleted tasks and their events; done ones stay",
@@ -346,8 +357,9 @@ extension SelfTest {
     }
 
     /// ⌘ and a key, by key position (digits and letters in any layout).
-    static func commandKey(_ key: String, code: UInt16, shift: Bool = false, in window: NSWindow) {
-        let flags: NSEvent.ModifierFlags = shift ? [.command, .shift] : [.command]
+    static func commandKey(_ key: String, code: UInt16, shift: Bool = false, option: Bool = false, in window: NSWindow) {
+        var flags: NSEvent.ModifierFlags = shift ? [.command, .shift] : [.command]
+        if option { flags.insert(.option) }
         guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
                                            windowNumber: window.windowNumber, context: nil, characters: key,
                                            charactersIgnoringModifiers: key, isARepeat: false, keyCode: code) else { return }

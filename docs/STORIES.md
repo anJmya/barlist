@@ -295,7 +295,7 @@ UX:
 - States: нечего стирать: пункт меню недоступен; удалённых нет, но есть выполненные: «Очистить» недоступна, пока не отмечен флажок; выполненная задача в стёртом проекте остаётся и при восстановлении попадает во «Входящие»
 - Words: пункт «Очистить Историю…»; заголовок «Очистить Историю?»; текст «3 задачи будут стёрты навсегда. Это нельзя отменить.» (1 задача будет стёрта, 5 задач будут стёрты); флажок «И выполненные (5)»; кнопки «Очистить» и «Отменить»; VoiceOver после очистки «История очищена»
 - Access: Esc отменяет; у «Очистить» нет Return по умолчанию, чтобы необратимое действие не случилось от лишнего нажатия; кнопка «Очистить» помечена как разрушительная (красная)
-Status: done (deleted projects are erased too; a done task left in one moves to «Входящие» first, so the cascade cannot take it. Clearing empties the undo stack, since no step in it could bring the erased tasks back. The panel stays open under the sheet: `BarlistPanel.resignKey` ignores the key change while a sheet is attached. «Очистить Историю…» has no shortcut on purpose. Unverified by hand: real clicks in the sheet, Esc on the sheet from the keyboard, VoiceOver «История очищена»)
+Status: done (deleted projects are erased too; a done task left in one moves to «Входящие» first, so the cascade cannot take it. Clearing empties the undo stack, since no step in it could bring the erased tasks back. The panel stays open under the sheet: `BarlistPanel.resignKey` ignores the key change while a sheet is attached. «Очистить Историю…» had no shortcut at first; S-031 gave it ⇧⌘⌫, as Finder's «Очистить Корзину», since the dialog still asks and Return does not confirm. Unverified by hand: real clicks in the sheet, Esc on the sheet from the keyboard, VoiceOver «История очищена»)
 
 ## M4 Speed
 Итог: всё делается с клавиатуры, а панель открывается хоткеем из любого приложения.
@@ -319,10 +319,16 @@ Status: done (all S-030 self-test steps pass in the release build, with a real �
 As the user, I press Down from the add field to move into the list and Up / Down to move between rows; typing a letter jumps to a matching row.
 Depends: S-010
 Acceptance:
-- [self] ↓ из поля ввода выделяет первую строку; ↑ на первой строке возвращает в поле.
-- [self] Поиск по набору (type-select) работает в дереве.
-- [manual] Все действия M1–M3 выполнимы без мыши.
-Status: todo
+- [x] [self] ↓ из поля ввода выделяет первую строку; ↑ на первой строке возвращает в поле.
+- [x] [self] Поиск по набору (type-select) работает в дереве. ([unit] TypeSelectTests too)
+- [ ] [manual] Все действия M1–M3 выполнимы без мыши. (unverified by hand; every action now has a key, the self-test presses the new ones)
+UX:
+- Flow: панель открыта, курсор в «Новая задача» -> ↓ выделяет первую строку («Входящие») -> ↑↓ ходят по строкам, ←→ закрывают и открывают проекты -> буквы на клавиатуре выделяют ближайшую строку, чьё название начинается с набранного (как в Finder; пауза больше 1 с начинает поиск заново, та же буква после паузы ведёт к следующей такой строке) -> ↑ на первой строке или Tab возвращают в поле; Esc закрывает панель
+- Surface: без своего интерфейса; выделение в дереве (inline)
+- States: ничего не начинается с набранного: выделение остаётся на месте, без звука и сообщений; Space всегда отмечает задачу и в поиск по набору не входит; набор не различает регистр и «ё/е»
+- Words: новых слов нет. Чего не хватало без мыши: фильтр Истории теперь в меню «…» на странице «История» («Все» ⌥⌘1, «Выполненные» ⌥⌘2, «Удалённые» ⌥⌘3), «Очистить Историю…» получает ⇧⌘⌫, как «Очистить Корзину» в Finder (диалог всё равно спрашивает, и Return его не подтверждает)
+- Access: VoiceOver читает строку, на которую перешло выделение (выделение NSOutlineView); в диалоге «Очистить Историю?» флажок и «Очистить» достижимы по Tab при включённом «Полном доступе с клавиатуры» (системная настройка), Esc отменяет
+Status: done (type-select works on the rows on screen, like Finder; Space always completes and is never part of the prefix. The gaps found without a mouse were the History filter, now ⌥⌘1 to ⌥⌘3 and ticked items in the History «…» menu, and «Очистить Историю…», now ⇧⌘⌫ as «Очистить Корзину» in Finder. Self-test presses ↓, ↑, letters, Space, Tab, ⌥⌘2, ⌥⌘3 and ⇧⌘⌫. Unverified by hand: the full keyboard-only walk through M1 to M3, VoiceOver following the selection, Tab in the «Очистить Историю?» dialog with Full Keyboard Access)
 
 ### S-032 Отфильтровать задачи поиском
 As the user, I press Command-F on the Tasks page and type; the tree shows only matching tasks with their parent projects expanded.

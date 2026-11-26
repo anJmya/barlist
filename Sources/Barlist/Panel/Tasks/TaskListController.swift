@@ -464,6 +464,7 @@ final class TaskListController {
         // page keeps its filter (S-021).
         page = .tasks
         history.query = ""
+        typeSelect.reset()
         reload()
         focusNewTask()
     }
@@ -576,7 +577,26 @@ final class TaskListController {
             moveSelected(direction)
         case (48, []):                                            // Tab: to the add field, target kept
             focusAddField()
-        default: return false
+        default:
+            return typeSelect(event, mods: mods)
+        }
+        return true
+    }
+
+    // MARK: S-031 Type-select
+
+    @ObservationIgnored private var typeSelect = TypeSelect()
+
+    /// Letters typed in the list select the nearest row whose title starts
+    /// with them, as in Finder. Space is never part of it: it completes.
+    private func typeSelect(_ event: NSEvent, mods: NSEvent.ModifierFlags) -> Bool {
+        guard mods.isDisjoint(with: [.command, .control, .option]), let characters = event.characters,
+              !characters.isEmpty, characters.unicodeScalars.allSatisfy({ CharacterSet.alphanumerics.union(.punctuationCharacters).union(.symbols).contains($0) })
+        else { return false }
+        let titles = visible.map(title(of:))
+        let current = selection.flatMap { visible.firstIndex(of: $0) }
+        if let index = typeSelect.type(characters, at: event.timestamp, titles: titles, selected: current) {
+            selection = visible[index]
         }
         return true
     }
@@ -590,6 +610,12 @@ final class TaskListController {
         case (19, [.command]): show(.history); return true        // ⌘2
         case (15, [.command]) where page == .history:             // ⌘R
             restoreSelected()
+            return true
+        case (18, [.command, .option]) where page == .history: history.filter = .all; return true          // ⌥⌘1
+        case (19, [.command, .option]) where page == .history: history.filter = .completed; return true    // ⌥⌘2
+        case (20, [.command, .option]) where page == .history: history.filter = .deleted; return true      // ⌥⌘3
+        case (51, [.command, .shift]) where page == .history:     // ⇧⌘⌫, as «Очистить Корзину» in Finder (S-031)
+            confirmClearHistory()
             return true
         default: break
         }

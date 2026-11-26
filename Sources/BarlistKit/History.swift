@@ -161,9 +161,7 @@ extension History {
     }
 
     /// Lower case with no diacritics, the way search compares text.
-    static func fold(_ text: String) -> String {
-        text.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: Locale(identifier: "ru_RU"))
-    }
+    static func fold(_ text: String) -> String { Search.fold(text) }
 }
 
 extension TaskStore {

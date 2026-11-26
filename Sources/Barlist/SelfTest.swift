@@ -33,6 +33,7 @@ enum SelfTest {
             await shortcutChangeChecks(delegate)
             await settingsWindowChecks(delegate)  // SettingsSelfTest.swift
             await loginItemChecks(delegate)
+            await keyboardChecks(delegate)  // SelfTestKeyboard.swift
             print(failures == 0 ? "SELFTEST PASS \(count) checks" : "SELFTEST FAIL \(failures) of \(count) checks")
             quitWithCommandQ(delegate, code: failures == 0 ? 0 : 1)
         }
