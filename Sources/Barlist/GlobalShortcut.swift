@@ -23,8 +23,7 @@ enum GlobalShortcut {
     }
 
     /// «⌃⌥Space». Space is spelled out here as the stories and the glossary
-    /// write it; KeyboardShortcuts would look the word up in its resource
-    /// bundle, which a SwiftPM build does not put where an .app can load it.
+    /// write it, whatever language KeyboardShortcuts' own strings pick.
     static func text(_ shortcut: KeyboardShortcuts.Shortcut) -> String {
         shortcut.key == .space ? shortcut.modifiers.ks_symbolicRepresentation + "Space" : shortcut.description
     }

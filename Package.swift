@@ -5,8 +5,10 @@ let package = Package(
     name: "Barlist",
     platforms: [.macOS(.v26)],
     dependencies: [
-        // The global shortcut (BRIEF, Architecture decisions).
-        .package(url: "https://github.com/sindresorhus/KeyboardShortcuts", from: "3.1.0"),
+        // The global shortcut and its recorder (BRIEF, Architecture decisions).
+        // Vendored 3.1.0 with one patch so its strings load from Contents/Resources:
+        // Vendor/KeyboardShortcuts/PATCHES.md.
+        .package(path: "Vendor/KeyboardShortcuts"),
     ],
     targets: [
         // Rules and data logic with no SwiftUI, so tests run without the app.
