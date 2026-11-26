@@ -335,7 +335,13 @@ Depends: S-030, S-040
 Acceptance:
 - [self] Новый хоткей работает сразу и после перезапуска.
 - [snap] Сочетание только с ⌥ и/или ⇧ отклоняется с пояснением (ограничение macOS 15+).
-Status: todo
+UX:
+- Flow: Настройки > Основные > «Сочетание клавиш» -> клик по полю «Открыть Barlist» -> нажать новое сочетание -> оно сразу работает, подсказка иконки показывает его -> × в поле убирает сочетание; Esc отменяет запись
+- Surface: поле записи сочетания KeyboardShortcuts.Recorder в строке настроек (одно значение)
+- States: запись идёт: поле просит нажать сочетание, старое сочетание на это время не срабатывает; только ⌥ и/или ⇧: окно «Это сочетание не подойдёт: macOS 15 и новее не даёт приложениям из песочницы сочетания только с ⌥ и ⇧. Добавьте ⌘ или ⌃.», сочетание не меняется; занято системой или меню: предупреждение KeyboardShortcuts; сочетания нет: хоткей выключен
+- Words: раздел «Сочетание клавиш», строка «Открыть Barlist», подпись под разделом «Работает в любом приложении. Нужна клавиша ⌘ или ⌃: сочетания только с ⌥ и ⇧ macOS не пропускает.»
+- Access: поле доступно по Tab, VoiceOver читает «Открыть Barlist» и текущее сочетание
+Status: in progress (built; the S-041 self-test steps in ShortcutSelfTest.swift are written, not run yet. They store the shortcut the way the recorder does, check the hot key, the hint and UserDefaults, then put the person's shortcut back. The `settings` snapshot shows the explanation in the section footer; the refusal alert itself is not captured)
 
 ### S-042 Включить запуск при входе
 As the user, I turn on "Open at Login" in Settings and Barlist starts with my Mac.

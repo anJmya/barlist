@@ -28,6 +28,20 @@ enum GlobalShortcut {
         shortcut.key == .space ? shortcut.modifiers.ks_symbolicRepresentation + "Space" : shortcut.description
     }
 
+    /// What the recorder in Settings refuses (S-041). Since macOS 15 a
+    /// sandboxed app cannot hold a combination with only ⌥ and ⇧ (Apple
+    /// closed it to keyloggers), so ⌘ or ⌃ must be part of it. A bare
+    /// function key (F5) is fine; KeyboardShortcuts already refuses ⇧ alone.
+    static func validate(_ shortcut: KeyboardShortcuts.Shortcut) -> KeyboardShortcuts.ValidationResult {
+        let modifiers = shortcut.modifiers.intersection([.command, .control, .option, .shift])
+        if !modifiers.isEmpty && modifiers.isDisjoint(with: [.command, .control]) {
+            return .disallow(reason: rejection)
+        }
+        return .allow
+    }
+
+    static let rejection = "Это сочетание не подойдёт: macOS 15 и новее не даёт приложениям из песочницы сочетания только с ⌥ и ⇧. Добавьте ⌘ или ⌃."
+
     /// The status item's hint: «Открыть Barlist (⌃⌥Space)», or without the
     /// brackets when no shortcut is set.
     static var tooltip: String {

@@ -49,6 +49,79 @@ extension SelfTest {
         tasks.addField?.stringValue = ""
     }
 
+    // MARK: S-041
+
+    static func shortcutChangeChecks(_ delegate: AppDelegate) async {
+        let controller = delegate.panel!
+        let panel = controller.panel!
+        let status = delegate.statusItem!
+        typealias Shortcut = KeyboardShortcuts.Shortcut
+
+        // The rule the recorder applies.
+        let rejected: [Shortcut] = [Shortcut(.space, modifiers: [.option]), Shortcut(.k, modifiers: [.option, .shift]),
+                                    Shortcut(.space, modifiers: [.shift])]
+        let accepted: [Shortcut] = [GlobalShortcut.standard, Shortcut(.space, modifiers: [.command, .shift]),
+                                    Shortcut(.b, modifiers: [.control, .option]), Shortcut(.f5)]
+        check("S-041 combinations with only ⌥ and ⇧ are refused with the explanation",
+              rejected.allSatisfy { GlobalShortcut.validate($0) == .disallow(reason: GlobalShortcut.rejection) })
+        check("S-041 combinations with ⌘ or ⌃, and a bare function key, are accepted",
+              accepted.allSatisfy { GlobalShortcut.validate($0) == .allow })
+
+        // The recorder itself in Settings: its placeholder comes from
+        // KeyboardShortcuts' strings, so this also proves the bundle loads.
+        if !controller.isOpen { controller.show(below: status.anchor) }
+        _ = await waitForKey(panel)
+        delegate.model.settingsTab = .general
+        delegate.tasks.showSettings()
+        await waitUntil { SettingsWindow.current?.isVisible == true }
+        try? await Task.sleep(for: .seconds(0.3))
+        let recorder = SettingsWindow.current?.contentView.flatMap { findRecorder(in: $0) }
+        check("S-041 Settings shows the shortcut recorder, with KeyboardShortcuts' strings loaded",
+              recorder != nil && !(recorder?.placeholderString ?? "").isEmpty,
+              "recorder \(recorder != nil) placeholder \(recorder?.placeholderString ?? "nil")")
+        check("S-041 Settings opens with the recorder not recording", recorder.map { SettingsWindow.current?.firstResponder !== $0.currentEditor() } ?? false)
+        SettingsWindow.current?.close()
+        try? await Task.sleep(for: .seconds(0.3))
+
+        // A new shortcut, stored the way the recorder stores it.
+        let before = GlobalShortcut.current
+        let new = Shortcut(.b, modifiers: [.control, .option])
+        KeyboardShortcuts.setShortcut(new, for: .togglePanel)
+        try? await Task.sleep(for: .seconds(0.3))
+        check("S-041 the new shortcut holds a Carbon hot key at once", carbonRegistrationExists(new).held, carbonRegistrationExists(new).detail)
+        if let before, before != new {
+            check("S-041 the old shortcut is free again", !carbonRegistrationExists(before).held, carbonRegistrationExists(before).detail)
+        }
+        check("S-041 the icon's hint shows the new shortcut", status.item.button?.toolTip == "Открыть Barlist (⌃⌥B)", status.item.button?.toolTip ?? "nil")
+        let stored = UserDefaults.standard.string(forKey: "KeyboardShortcuts_togglePanel")
+            .flatMap { $0.data(using: .utf8) }.flatMap { try? JSONDecoder().decode(Shortcut.self, from: $0) }
+        check("S-041 the new shortcut is saved for the next launch", stored == new, "\(stored.map(GlobalShortcut.text) ?? "nil")")
+        if panel.isVisible { controller.close() }
+        try? await Task.sleep(for: .seconds(0.4))
+        if pressShortcut(new) {
+            try? await Task.sleep(for: .seconds(0.4))
+            check("S-041 a real press of the new shortcut opens the panel", panel.isVisible)
+            controller.close()
+        } else {
+            print("NOTE S-041 Barlist may not post key events: the new shortcut was not pressed for real")
+        }
+
+        // Cleared: no hot key, plain hint.
+        KeyboardShortcuts.setShortcut(nil, for: .togglePanel)
+        try? await Task.sleep(for: .seconds(0.3))
+        check("S-041 a cleared shortcut leaves the plain hint", status.item.button?.toolTip == "Открыть Barlist")
+
+        // Put the person's shortcut back.
+        KeyboardShortcuts.setShortcut(before, for: .togglePanel)
+        try? await Task.sleep(for: .seconds(0.3))
+        check("S-041 the shortcut from before the test is back", GlobalShortcut.current == before)
+    }
+
+    static func findRecorder(in view: NSView) -> KeyboardShortcuts.RecorderCocoa? {
+        if let recorder = view as? KeyboardShortcuts.RecorderCocoa { return recorder }
+        return view.subviews.lazy.compactMap { findRecorder(in: $0) }.first
+    }
+
     /// Tries to register the same combination once more. Carbon refuses a
     /// combination that is already registered, which proves KeyboardShortcuts holds it.
     static func carbonRegistrationExists(_ shortcut: KeyboardShortcuts.Shortcut) -> (held: Bool, detail: String) {
