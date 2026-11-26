@@ -338,7 +338,13 @@ Depends: S-040
 Acceptance:
 - [self] Используется `SMAppService.mainApp`; переключатель отражает реальный статус.
 - [snap] При статусе `.requiresApproval` показан текст и кнопка, открывающая System Settings > Login Items.
-Status: todo
+UX:
+- Flow: Настройки > Основные > «Открывать при входе» -> переключатель включён, Barlist запустится при следующем входе (macOS может показать своё уведомление об объекте входа) -> выключение убирает Barlist из объектов входа
+- Surface: строка-переключатель в разделе «Запуск» окна настроек (одно значение вкл/выкл)
+- States: ждёт разрешения (`.requiresApproval`): переключатель включён, под ним «Включите Barlist в Системных настройках > Основные > Объекты входа и расширения.» и кнопка «Открыть Объекты входа…»; ошибка: «Не удалось изменить запуск при входе: <причина>» под переключателем; статус перечитывается при открытии окна и каждые 2 с, пока оно открыто, так что разрешение из Системных настроек видно сразу
+- Words: «Запуск» (раздел), «Открывать при входе», «Открыть Объекты входа…»
+- Access: VoiceOver «Открывать при входе, переключатель»; текст о разрешении и кнопка идут сразу за переключателем по Tab
+Status: in progress (built; the S-042 self-test steps and the `settings-login-approval` snapshot are written, not run yet. The self-test simulates statuses and never registers for real. Unverified: whether `register()` works for the ad-hoc signed copy in ~/Applications, and whether it survives a rebuild that changes the signature)
 
 ### S-043 Настроить, когда выполненное уходит из списка
 As the user, I choose "Immediately", "After 2 seconds" or "Never (move to bottom)" for completed tasks in Settings.

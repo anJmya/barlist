@@ -58,6 +58,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
 /// Settings > Основные: everything Barlist has to set, on one screen (S-040).
 struct GeneralSettings: View {
     var body: some View {
+        StartupSettings()
         // S-043 adds Section("Выполненные задачи") here: when a done task leaves the list.
         Section {
             LabeledContent("Версия", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")

@@ -1,4 +1,5 @@
 import AppKit
+import ServiceManagement
 
 /// Self-test checks for Settings and the system hooks (M5). Kept apart from
 /// SelfTest.swift so the panel checks and these grow on their own.
@@ -56,5 +57,31 @@ extension SelfTest {
         guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { return nil }
         let first = list.first { ($0[kCGWindowLayer as String] as? Int) == 0 && (($0[kCGWindowAlpha as String] as? Double) ?? 1) > 0 }
         return (first?[kCGWindowOwnerPID as String] as? Int).map { pid_t($0) }
+    }
+}
+
+extension SelfTest {
+    // MARK: S-042
+
+    /// Reads the real status and walks the states with a simulated one:
+    /// the self-test never adds Barlist to the Mac's real login items.
+    static func loginItemChecks(_ delegate: AppDelegate) async {
+        let item = LoginItem.shared
+        item.simulated = nil
+        let real = SMAppService.mainApp.status
+        check("S-042 the switch reads SMAppService.mainApp.status", item.status == real, "\(item.status.rawValue) vs \(real.rawValue)")
+        check("S-042 the switch is on only when macOS has Barlist as a login item",
+              item.isOn == (real == .enabled || real == .requiresApproval), "status \(real.rawValue)")
+
+        item.simulated = .requiresApproval
+        check("S-042 waiting for approval keeps the switch on and asks for approval", item.isOn && item.needsApproval)
+        item.set(false)
+        check("S-042 turning it off clears the approval request", !item.isOn && !item.needsApproval && item.error == nil)
+        item.set(true)
+        check("S-042 turning it on shows it on", item.isOn && item.status == .enabled)
+        item.simulated = .notFound
+        check("S-042 an app macOS cannot find shows the switch off", !item.isOn)
+        item.simulated = nil
+        check("S-042 the real status is back after the simulation", item.status == SMAppService.mainApp.status)
     }
 }

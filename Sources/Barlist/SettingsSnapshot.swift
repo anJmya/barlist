@@ -4,7 +4,8 @@ import AppKit
 /// Snapshot.swift, which shoots the panel.
 extension Snapshot {
     /// Page names from docs/STORIES.md ("Screens: settings").
-    static let settingsPages = ["settings"]
+    /// settings-login-approval: «Открывать при входе» waiting for approval (S-042).
+    static let settingsPages = ["settings", "settings-login-approval"]
 
     /// Opens Settings on «Основные» the way «Настройки…» does, captures the
     /// window, and closes it again.
@@ -12,6 +13,9 @@ extension Snapshot {
         let controller = delegate.panel!
         let tasks = delegate.tasks
         delegate.model.settingsTab = .general
+        // The same picture on every Mac, whatever its real login items say.
+        LoginItem.shared.simulated = page == "settings-login-approval" ? .requiresApproval : .notRegistered
+        defer { LoginItem.shared.simulated = nil }
         // «Настройки…» needs the panel's content to have appeared once.
         if tasks.openSettings == nil {
             controller.show(below: delegate.statusItem.anchor)
