@@ -13,7 +13,9 @@ Product decisions: `docs/BRIEF.md`; backlog: `docs/STORIES.md`; words: `docs/GLO
   Never MenuBarExtra or NSPopover (BRIEF, Architecture decisions).
 - `Sources/BarlistKit/` the SwiftData models and data logic, with no SwiftUI. Tests in `Tests/BarlistKitTests/`.
 - `Package.swift` a Swift package. There is no Xcode project.
+- `Vendor/KeyboardShortcuts/` KeyboardShortcuts 3.1.0 (global shortcut and its recorder), vendored with patches listed in its `PATCHES.md`: its strings load from `Contents/Resources`, and it builds for macOS 26 like the app (a lower target there makes the release build crash in `Task.sleep`). Keep both patches when updating. `build.sh` copies SwiftPM's `*.bundle` folders into `Contents/Resources`.
 - `build.sh` builds, signs, and installs `~/Applications/Barlist.app`.
+- `Info.plist.in` declares Russian (`ru`) as the app's only language, so system strings and KeyboardShortcuts' recorder are Russian too.
 - `Icon/AppIcon.icon` the app icon, an Icon Composer file (JSON plus SVG layers). `build.sh` compiles it with `tools/make_icon.sh`; `tools/icon_review.sh` renders every look into one PNG.
 - `docs/` the brief, the screen index, and the user stories, when they exist.
 
@@ -24,11 +26,12 @@ Product decisions: `docs/BRIEF.md`; backlog: `docs/STORIES.md`; words: `docs/GLO
 - Self-test (the app's real functions on a test store): `tools/selftest.sh`. Exit 0 when every check passes. Add a check for every story with logic in `SelfTest.swift`.
 - After every UI change, take snapshots with sample data and look at them: `tools/snap.sh`.
   It writes `/tmp/Barlist-shots/<page>-light.png` and `-dark.png` for every page in `Snapshot.pages`
-  (`panel-tasks`, `panel-tasks-empty`, `panel-tasks-deep`, `panel-edit`, `panel-edit-project`, `panel-footer-menu`, `panel-menu`, `status-item`, and the History pages in `SnapshotHistory.swift`: `panel-history`, `panel-history-search`, `panel-history-clear`), plus `status-item-menubar.png` (the real menu bar, captured by the script), then quits.
+  (`panel-tasks`, `panel-tasks-empty`, `panel-tasks-deep`, `panel-edit`, `panel-edit-project`, `panel-footer-menu`, `panel-menu`, `status-item`, the History pages in `SnapshotHistory.swift`: `panel-history`, `panel-history-search`, `panel-history-clear`, and the Settings window pages in `SettingsSnapshot.swift`: `settings`, `settings-login-approval`), plus `status-item-menubar.png` (the real menu bar, captured by the script), then quits.
   `APP_SNAPSHOT_PAGES=panel-tasks tools/snap.sh` limits the pages. Page names come from "Screens:" in `docs/STORIES.md`.
 - The sandbox keeps the app out of /tmp. Test stores and raw shots live in
   `~/Library/Containers/com.anton.barlist/Data/tmp/`; the scripts pass those paths and copy the PNGs to /tmp.
 - Snapshots, seed data, and the self-test refuse to run without `APP_STORE`.
+- The self-test and the snapshots use the app's real UserDefaults: the S-041 checks change the global shortcut and put it back. The login item is only simulated.
 - Never test against the real database in `~/Library/Containers/com.anton.barlist/Data/Library/Application Support/Barlist/`.
 - Then check the grid: `tools/grid-lint.sh` and `swift tools/check-layout.swift /tmp/Barlist-shots/*-layout.json`. Both print PASS.
 - A change is done when the build has no errors, the grid checks pass, and you looked at the light and dark snapshots.

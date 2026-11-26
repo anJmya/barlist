@@ -313,7 +313,7 @@ UX:
 - States: панель открыта: хоткей закрывает её; полноэкранное приложение: панель появляется поверх него; сочетание не задано (стёрто в Настройках): хоткея нет, подсказка иконки просто «Открыть Barlist»
 - Words: подсказка иконки «Открыть Barlist (⌃⌥Space)», в скобках всегда текущее сочетание
 - Access: разрешений не нужно (Carbon hot key через KeyboardShortcuts); VoiceOver после открытия читает «Новая задача, текстовое поле»
-Status: in progress (built; the S-030 self-test steps in ShortcutSelfTest.swift are written, not run yet. They press the real ⌃⌥Space only when macOS lets Barlist post events, otherwise they call the shortcut's handler; the full-screen line is checked through the panel's collection behavior. Unverified by hand: a press inside a full-screen app, and that the keyboard really lands back in the other app's window)
+Status: done (all S-030 self-test steps pass in the release build, with a real ⌃⌥Space posted as key events (they fall back to the shortcut's handler when macOS does not let Barlist post events); the full-screen line is checked through the panel's collection behavior. Unverified by hand: a press inside a full-screen app)
 
 ### S-031 Ходить по дереву стрелками
 As the user, I press Down from the add field to move into the list and Up / Down to move between rows; typing a letter jumps to a matching row.
@@ -357,7 +357,7 @@ UX:
 - States: окно уже открыто: выходит вперёд, второе не открывается; при открытии ничего не в фокусе
 - Words: вкладки «Основные» и «Оформление» (заголовок окна идёт за вкладкой); строка «Версия»; пункт меню «Настройки…» (⌘,)
 - Access: ⌘W закрывает, Tab ходит по элементам; VoiceOver читает вкладки по названиям
-Status: in progress (built; the S-040 self-test steps in SettingsSelfTest.swift and the `settings` snapshot are written, not run yet. `SettingsWindow` activates Barlist and orders the window front regardless; no temporary `.regular` policy. The completed-task delay row comes with S-043)
+Status: in progress (the `settings` snapshot is taken and looked at. Self-test: the window opens, sits above every other app's windows, closes the panel, stays one window, and is key on a second open. Fails in every release run: after the first ⌘, (a synthetic event) Barlist does not become active, so the window is not key within 5 s, and after closing Barlist is still the front app. Unverified: whether a real ⌘, press activates Barlist. `SettingsWindow` activates Barlist and orders the window front regardless; no temporary `.regular` policy. The completed-task delay row comes with S-043)
 
 ### S-041 Сменить глобальный хоткей
 As the user, I record a new shortcut in Settings and it opens the panel from then on.
@@ -372,7 +372,7 @@ UX:
 - States: запись идёт: поле просит нажать сочетание, старое сочетание на это время не срабатывает; только ⌥ и/или ⇧: окно «Это сочетание не подойдёт: macOS 15 и новее не даёт приложениям из песочницы сочетания только с ⌥ и ⇧. Добавьте ⌘ или ⌃.», сочетание не меняется; занято системой или меню: предупреждение KeyboardShortcuts; сочетания нет: хоткей выключен
 - Words: раздел «Сочетание клавиш», строка «Открыть Barlist», подпись под разделом «Работает в любом приложении. Нужна клавиша ⌘ или ⌃: сочетания только с ⌥ и ⇧ macOS не пропускает.»
 - Access: поле доступно по Tab, VoiceOver читает «Открыть Barlist» и текущее сочетание
-Status: in progress (built; the S-041 self-test steps in ShortcutSelfTest.swift are written, not run yet. They store the shortcut the way the recorder does, check the hot key, the hint and UserDefaults, then put the person's shortcut back. The `settings` snapshot shows the explanation in the section footer; the refusal alert itself is not captured)
+Status: done (all S-041 self-test steps pass: they store the shortcut the way the recorder does, check the hot key, the hint, UserDefaults and a real press, then put the person's shortcut back. The recorder's placeholder is KeyboardShortcuts' Russian «Добавить», since Info.plist declares Russian as the app's language; the recorder shows «⌃⌥Пробел». The `settings` snapshot shows the explanation in the section footer; the refusal alert itself is not captured. Open: the snapshot shows the recorder's text highlighted as if selected when Settings opens. Unverified by hand: recording with the mouse and keyboard, Esc while recording, VoiceOver)
 
 ### S-042 Включить запуск при входе
 As the user, I turn on "Open at Login" in Settings and Barlist starts with my Mac.
@@ -387,7 +387,7 @@ UX:
 - States: ждёт разрешения (`.requiresApproval`): переключатель включён, под ним «Включите Barlist в Системных настройках > Основные > Объекты входа и расширения.» и кнопка «Открыть Объекты входа…»; ошибка: «Не удалось изменить запуск при входе: <причина>» под переключателем; статус перечитывается при открытии окна и каждые 2 с, пока оно открыто, так что разрешение из Системных настроек видно сразу
 - Words: «Запуск» (раздел), «Открывать при входе», «Открыть Объекты входа…»
 - Access: VoiceOver «Открывать при входе, переключатель»; текст о разрешении и кнопка идут сразу за переключателем по Tab
-Status: in progress (built; the S-042 self-test steps and the `settings-login-approval` snapshot are written, not run yet. The self-test simulates statuses and never registers for real. Unverified: whether `register()` works for the ad-hoc signed copy in ~/Applications, and whether it survives a rebuild that changes the signature)
+Status: done (all S-042 self-test steps pass and the `settings-login-approval` snapshot shows the text and «Открыть Объекты входа…». The self-test simulates statuses and never registers for real. Unverified: whether `register()` works for the ad-hoc signed copy in ~/Applications, and whether it survives a rebuild that changes the signature)
 
 ### S-043 Настроить, когда выполненное уходит из списка
 As the user, I choose "Immediately", "After 2 seconds" or "Never (move to bottom)" for completed tasks in Settings.

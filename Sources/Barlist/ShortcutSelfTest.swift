@@ -76,9 +76,15 @@ extension SelfTest {
         await waitUntil { SettingsWindow.current?.isVisible == true }
         try? await Task.sleep(for: .seconds(0.3))
         let recorder = SettingsWindow.current?.contentView.flatMap { findRecorder(in: $0) }
+        // The placeholder in the Mac's language, read from the bundle build.sh copies;
+        // the raw key «record_shortcut» would mean the strings did not load.
+        let strings = Bundle.main.resourceURL.flatMap { Bundle(url: $0.appending(path: "KeyboardShortcuts_KeyboardShortcuts.bundle")) }
+        let expected = strings?.localizedString(forKey: "record_shortcut", value: nil, table: nil)
+        let placeholder = recorder?.placeholderString
+        print("NOTE S-041 recorder placeholder «\(placeholder ?? "nil")» (\(strings?.preferredLocalizations.first ?? "no bundle"))")
         check("S-041 Settings shows the shortcut recorder, with KeyboardShortcuts' strings loaded",
-              recorder != nil && !(recorder?.placeholderString ?? "").isEmpty,
-              "recorder \(recorder != nil) placeholder \(recorder?.placeholderString ?? "nil")")
+              recorder != nil && placeholder != nil && placeholder != "record_shortcut" && placeholder == expected,
+              "recorder \(recorder != nil) placeholder \(placeholder ?? "nil") expected \(expected ?? "nil")")
         check("S-041 Settings opens with the recorder not recording", recorder.map { SettingsWindow.current?.firstResponder !== $0.currentEditor() } ?? false)
         SettingsWindow.current?.close()
         try? await Task.sleep(for: .seconds(0.3))
