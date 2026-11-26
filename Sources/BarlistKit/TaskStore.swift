@@ -33,6 +33,7 @@ public final class TaskStore {
         public static let uncomplete = "возврат в работу"
         public static let rename = "переименование"
         public static let delete = "удаление"
+        public static let addProject = "добавление проекта"
     }
 
     // MARK: Reads
@@ -190,10 +191,98 @@ public final class TaskStore {
                redo: apply)
     }
 
+    // MARK: S-010 Tree
+
+    /// The tree as the Tasks page shows it; `held` are done tasks still in their grace.
+    public func tree(holding held: Set<UUID> = []) -> TaskTree {
+        TaskTree(context: context, held: held)
+    }
+
+    // MARK: S-011, S-012 New project
+
+    /// Projects directly in `parent` (top level when nil), not deleted, in order.
+    public func subprojects(of parent: Project?) -> [Project] {
+        let noDate: Date? = nil
+        guard let parent else { return (try? Queries.rootProjects(in: context)) ?? [] }
+        let parentUID = parent.uid
+        let match: Predicate<Project> = #Predicate { project in
+            project.parent?.uid == parentUID && project.deletedAt == noDate
+        }
+        return (try? context.fetch(FetchDescriptor(predicate: match, sortBy: Queries.projectOrder))) ?? []
+    }
+
+    /// Step one of a new project: an untitled project at the top of `parent`'s
+    /// subprojects (top level when nil), shown with its name ready to type.
+    /// Not saved and not on the undo stack until `finishNewProject` names it;
+    /// `discardNewProject` takes it away again (Esc).
+    @discardableResult
+    public func beginNewProject(in parentUID: UUID?) -> Project {
+        let parent = project(parentUID)
+        let project = Project(title: "", sortIndex: Ordering.indexAtTop(of: subprojects(of: parent).map(\.sortIndex)), createdAt: now())
+        context.insert(project)
+        project.parent = parent
+        if let parent, !parent.isExpanded { parent.isExpanded = true }
+        return project
+    }
+
+    /// Names the new project, saves it and makes it one undo step
+    /// («Отменить добавление проекта»). False for an empty name: nothing changes.
+    @discardableResult
+    public func finishNewProject(_ uid: UUID, title text: String) -> Bool {
+        guard let title = Self.cleanTitle(text), let project = project(uid) else { return false }
+        project.title = title
+        let snapshot = ProjectSnapshot(uid: uid, title: title, parentUID: project.parent?.uid,
+                                       sortIndex: project.sortIndex, createdAt: project.createdAt)
+        record(ActionName.addProject, item: .project(uid),
+               undo: { store in if let project = store.project(uid) { store.context.delete(project) } },
+               redo: { store in store.insert(snapshot) })
+        return true
+    }
+
+    /// Esc on a new project: it never existed.
+    public func discardNewProject(_ uid: UUID) {
+        guard let project = project(uid) else { return }
+        context.delete(project)
+        save()
+        onChange?(uid)
+    }
+
+    private struct ProjectSnapshot {
+        let uid: UUID
+        let title: String
+        let parentUID: UUID?
+        let sortIndex: Double
+        let createdAt: Date
+    }
+
+    private func insert(_ snapshot: ProjectSnapshot) {
+        let parent = project(snapshot.parentUID)
+        let project = Project(title: snapshot.title, sortIndex: snapshot.sortIndex, createdAt: snapshot.createdAt)
+        project.uid = snapshot.uid
+        context.insert(project)
+        project.parent = parent
+    }
+
+    // MARK: S-014 Expand and collapse
+
+    /// Opens or closes projects and saves it, so the tree looks the same
+    /// after a relaunch. Not an undo step, as in Finder.
+    public func setExpanded(_ uids: [UUID], _ expanded: Bool) {
+        var changed = false
+        for uid in uids {
+            guard let project = project(uid), project.isExpanded != expanded else { continue }
+            project.isExpanded = expanded
+            changed = true
+        }
+        if changed { save() }
+    }
+
     // MARK: S-007 Undo and redo
 
-    /// The task the last undo or redo touched, so the list can select it.
-    public private(set) var lastUndoneTask: UUID?
+    /// The row the last undo or redo touched, so the tree can select it.
+    public private(set) var lastUndone: TreeItem?
+    /// The task the last undo or redo touched.
+    public var lastUndoneTask: UUID? { if case .task(let uid) = lastUndone { uid } else { nil } }
 
     public func undo() {
         guard undoManager.canUndo else { return }
@@ -226,23 +315,28 @@ public final class TaskStore {
     /// and tells the views.
     private func record(_ name: String, task: UUID,
                         undo: @escaping (TaskStore) -> Void, redo: @escaping (TaskStore) -> Void) {
+        record(name, item: .task(task), undo: undo, redo: redo)
+    }
+
+    private func record(_ name: String, item: TreeItem,
+                        undo: @escaping (TaskStore) -> Void, redo: @escaping (TaskStore) -> Void) {
         save()
         undoManager.beginUndoGrouping()
-        register(name, task: task, undo: undo, redo: redo)
+        register(name, item: item, undo: undo, redo: redo)
         undoManager.endUndoGrouping()
-        onChange?(task)
+        onChange?(item.uid)
     }
 
     /// Undo runs `undo` and registers `redo` as its own reverse, and so on:
     /// UndoManager files a registration made during undo on the redo stack.
-    private func register(_ name: String, task: UUID,
+    private func register(_ name: String, item: TreeItem,
                           undo: @escaping (TaskStore) -> Void, redo: @escaping (TaskStore) -> Void) {
         undoManager.registerUndo(withTarget: self) { store in
             undo(store)
             store.save()
-            store.register(name, task: task, undo: redo, redo: undo)
-            store.lastUndoneTask = task
-            store.onChange?(task)
+            store.register(name, item: item, undo: redo, redo: undo)
+            store.lastUndone = item
+            store.onChange?(item.uid)
         }
         undoManager.setActionName(name)
     }

@@ -64,13 +64,14 @@ public enum Queries {
     ]
 
     /// "Работа / Сайт" for a task in Сайт inside Работа; "" for «Входящие».
-    public static func path(of project: Project?) -> String {
+    /// The add field shows the same path with " › " (S-013).
+    public static func path(of project: Project?, separator: String = " / ") -> String {
         var titles: [String] = []
         var node = project
         while let current = node {
             titles.insert(current.title, at: 0)
             node = current.parent
         }
-        return titles.joined(separator: " / ")
+        return titles.joined(separator: separator)
     }
 }
