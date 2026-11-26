@@ -13,7 +13,7 @@ import SwiftUI
 enum Snapshot {
     /// Page names from docs/STORIES.md ("Screens:"), plus the icon itself.
     static let pages = ["panel-tasks", "panel-tasks-empty", "panel-tasks-deep", "panel-tasks-search", "panel-edit", "panel-edit-project",
-                        "panel-footer-menu", "panel-menu", "status-item"] + historyPages
+                        "panel-footer-menu", "panel-menu", "panel-shortcuts", "status-item"] + historyPages
 
     static func runIfRequested(delegate: AppDelegate) {
         let env = ProcessInfo.processInfo.environment
@@ -100,6 +100,9 @@ enum Snapshot {
             tasks.searchQuery = "икон"
             try? await Task.sleep(for: .seconds(0.2))
             tasks.searchField?.stringValue = "икон"
+        case "panel-shortcuts":
+            // S-033: ⌘/ on «Задачи».
+            tasks.showShortcuts()
         case "panel-edit":
             if let first = tasks.rows.first { tasks.select(task: first.uid); tasks.beginRename(task: first.uid) }
         case "panel-edit-project":
@@ -126,6 +129,7 @@ enum Snapshot {
             tasks.setExpanded(.inbox, true)
             if let work { tasks.setExpanded(work, false, subtree: true) }
         case "panel-tasks-search": tasks.endSearch(focus: false)
+        case "panel-shortcuts": tasks.hideShortcuts()
         case "panel-edit": tasks.cancelRename()
         case "panel-edit-project":
             tasks.cancelRename()

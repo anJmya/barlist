@@ -35,6 +35,7 @@ enum SelfTest {
             await loginItemChecks(delegate)
             await keyboardChecks(delegate)  // SelfTestKeyboard.swift
             await taskSearchChecks(delegate)
+            await shortcutListChecks(delegate)
             print(failures == 0 ? "SELFTEST PASS \(count) checks" : "SELFTEST FAIL \(failures) of \(count) checks")
             quitWithCommandQ(delegate, code: failures == 0 ? 0 : 1)
         }
@@ -315,13 +316,13 @@ enum SelfTest {
         let menu = FooterMenu.make(for: tasks)
         let items = menu.items.filter { !$0.isSeparatorItem }
         let rowItems = ["Переименовать", "Удалить"] + FooterMenu.moves.map(\.0)
-        check("S-008 the menu has Новый проект, Найти…, the row's actions, Отменить, Повторить, Настройки…, Завершить Barlist",
-              items.map(\.title) == ["Новый проект", "Найти…"] + rowItems + [tasks.undoManager.undoMenuItemTitle, tasks.undoManager.redoMenuItemTitle, "Настройки…", "Завершить Barlist"]
+        check("S-008 the menu has Новый проект, Найти…, the row's actions, Отменить, Повторить, Сочетания клавиш, Настройки…, Завершить Barlist",
+              items.map(\.title) == ["Новый проект", "Найти…"] + rowItems + [tasks.undoManager.undoMenuItemTitle, tasks.undoManager.redoMenuItemTitle, "Сочетания клавиш", "Настройки…", "Завершить Barlist"]
               && items[8].title.hasPrefix("Отменить") && items[9].title.hasPrefix("Повторить"), "\(items.map(\.title))")
-        check("S-008 the menu shows ⇧⌘N, ⌘F, Return, ⌘⌫, ⌘↑, ⌘↓, ⌘], ⌘[, ⌘Z, ⇧⌘Z, ⌘, and ⌘Q",
-              items.map(\.keyEquivalent) == ["n", "f", "\r", "\u{8}"] + FooterMenu.moves.map(\.1) + ["z", "z", ",", "q"]
+        check("S-008 the menu shows ⇧⌘N, ⌘F, Return, ⌘⌫, ⌘↑, ⌘↓, ⌘], ⌘[, ⌘Z, ⇧⌘Z, ⌘/, ⌘, and ⌘Q",
+              items.map(\.keyEquivalent) == ["n", "f", "\r", "\u{8}"] + FooterMenu.moves.map(\.1) + ["z", "z", "/", ",", "q"]
               && items.map(\.keyEquivalentModifierMask) == [[.command, .shift], [.command], [], [.command], [.command], [.command], [.command], [.command],
-                                                            [.command], [.command, .shift], [.command], [.command]])
+                                                            [.command], [.command, .shift], [.command], [.command], [.command]])
         check("S-008 Повторить is enabled exactly when there is something to redo",
               items[8].isEnabled == tasks.undoManager.canUndo && items[9].isEnabled == tasks.undoManager.canRedo && items[9].isEnabled)
         let menuButton = panel.contentView.flatMap { find(FooterMenuButton.MenuButton.self, in: $0) }

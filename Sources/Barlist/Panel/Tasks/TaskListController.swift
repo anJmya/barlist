@@ -59,6 +59,8 @@ final class TaskListController {
     @ObservationIgnored var quit: () -> Void = { NSApp.terminate(nil) }
     /// The page on screen: «Задачи» or «История» (S-020).
     private(set) var page: PanelPage = .tasks
+    /// «Сочетания клавиш» is on screen instead of the page (S-033).
+    private(set) var showsShortcuts = false
     /// The History page, on the same store and undo stack.
     let history: HistoryController
 
@@ -172,6 +174,30 @@ final class TaskListController {
     /// The list takes the keyboard: no text field is editing.
     func focusList() {
         if let window, window.firstResponder is NSText { window.makeFirstResponder(nil) }
+    }
+
+    // MARK: S-033 Shortcuts
+
+    /// ⌘/ or «Сочетания клавиш»: the list in place of the page; ⌘/ again goes back.
+    func toggleShortcuts() {
+        if showsShortcuts { hideShortcuts() } else { showShortcuts() }
+    }
+
+    func showShortcuts() {
+        finishRename()
+        showsShortcuts = true
+        // No field keeps the keyboard, so Esc and Return reach the list keys.
+        if let window, window.firstResponder is NSText { window.makeFirstResponder(nil) }
+    }
+
+    /// Esc, Return, ⌘/ or «Готово»: the page again, the cursor where it was.
+    func hideShortcuts() {
+        guard showsShortcuts else { return }
+        showsShortcuts = false
+        switch page {
+        case .tasks: if selection == nil { focusAddField() }
+        case .history: if history.selection == nil { history.focusSearch() }
+        }
     }
 
     // MARK: S-032 Search
@@ -536,6 +562,7 @@ final class TaskListController {
     // MARK: Panel
 
     func panelDidOpen() {
+        showsShortcuts = false
         // The panel opens on «Задачи», ready to type (S-001, S-030); the History
         // page keeps its filter (S-021).
         page = .tasks
@@ -598,6 +625,7 @@ final class TaskListController {
 
     /// «Задачи / История», ⌘1 and ⌘2.
     func show(_ page: PanelPage) {
+        if showsShortcuts { hideShortcuts() }
         guard page != self.page else { return }
         endSearch(focus: false)
         finishRename()
@@ -623,6 +651,11 @@ final class TaskListController {
 
     /// Keys for the list, when no text field is editing. Returns true when used.
     func handleListKey(_ event: NSEvent) -> Bool {
+        if showsShortcuts {
+            // Esc, Return and Enter go back; other keys do nothing behind the list.
+            if [53, 36, 76].contains(event.keyCode) { hideShortcuts() }
+            return event.modifierFlags.isDisjoint(with: [.command, .control])
+        }
         if page == .history { return history.handleListKey(event) }
         let mods = event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting([.numericPad, .function, .capsLock])
         switch (event.keyCode, mods) {
@@ -685,10 +718,16 @@ final class TaskListController {
     func handleKeyEquivalent(_ event: NSEvent) -> Bool {
         let mods = event.modifierFlags.intersection([.command, .shift, .option, .control])
         let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
+        // Any other ⌘ command closes «Сочетания клавиш» first, so it acts on what is shown.
+        if showsShortcuts, mods.contains(.command), event.keyCode != 44 { hideShortcuts() }
         switch (event.keyCode, mods) {
         case (18, [.command]): show(.tasks); return true          // ⌘1, by key position
         case (19, [.command]): show(.history); return true        // ⌘2
-        case (3, [.command]): beginSearch(); return true          // ⌘F, by key position (S-032)
+        case (3, [.command]):                                     // ⌘F, by key position (S-032)
+            if showsShortcuts { hideShortcuts() }
+            beginSearch()
+            return true
+        case (44, [.command]): toggleShortcuts(); return true     // ⌘/, by key position (S-033)
         case (15, [.command]) where page == .history:             // ⌘R
             restoreSelected()
             return true

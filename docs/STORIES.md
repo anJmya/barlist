@@ -1,7 +1,7 @@
 # Barlist stories
 
 Источник: [BRIEF.md](BRIEF.md), [research/menubar-todo.md](research/menubar-todo.md). Приложения-образца нет. Колонка `Screens:` называет страницы snapshot-режима:
-`panel-tasks`, `panel-tasks-empty`, `panel-tasks-deep` (дерево 5 уровней), `panel-tasks-search` (поиск в задачах), `panel-edit`, `panel-edit-project` (новый подпроект с полем названия), `panel-footer-menu` (меню «…» открыто), `panel-history`, `panel-history-search`, `panel-history-clear` (диалог «Очистить Историю?»), `panel-menu` (контекстное меню), `settings`.
+`panel-tasks`, `panel-tasks-empty`, `panel-tasks-deep` (дерево 5 уровней), `panel-tasks-search` (поиск в задачах), `panel-edit`, `panel-edit-project` (новый подпроект с полем названия), `panel-footer-menu` (меню «…» открыто), `panel-shortcuts` (список сочетаний клавиш), `panel-history`, `panel-history-search`, `panel-history-clear` (диалог «Очистить Историю?»), `panel-menu` (контекстное меню), `settings`.
 
 Метки проверки: `[snap]` снимок, `[unit]` юнит-тест, `[self]` self-test, `[manual]` человек должен попробовать сам.
 
@@ -348,11 +348,17 @@ Status: done (the filter lives in BarlistKit, `TaskTree.filtered(matching:)`, wi
 
 ### S-033 Показать список сочетаний клавиш
 As the user, I press Command-/ (or open the footer menu) and see all Barlist shortcuts.
-Screens: panel-menu
+Screens: panel-shortcuts
 Depends: S-031
 Acceptance:
-- [snap] Список из исследования: ↑↓ ←→, ⌥, Return, Space, ⌘⌫, ⌘] ⌘[, ⌘↑ ⌘↓, ⌘Z, ⌘F, ⌘1 ⌘2, Esc.
-Status: todo
+- [x] [snap] Список из исследования: ↑↓ ←→, ⌥, Return, Space, ⌘⌫, ⌘] ⌘[, ⌘↑ ⌘↓, ⌘Z, ⌘F, ⌘1 ⌘2, Esc. (panel-shortcuts shows the top; the self-test reads the whole list for these keys)
+UX:
+- Flow: ⌘/ или «…» > «Сочетания клавиш» (на обеих страницах) -> содержимое Barlist сменяется списком «Сочетания клавиш» (переключатель страниц и поле уходят, нижняя строка с «…» остаётся) -> прочитать, прокрутить колесом или ↑↓ -> Esc, Return, ⌘/ ещё раз или «Готово» возвращают ту же страницу, курсор где был до этого (поле «Новая задача» или «Поиск в Истории»); ⌘1/⌘2 закрывают список и открывают страницу
+- Surface: страница внутри Barlist, без поповера и без отдельного окна (поповер из панели запрещён, sheet для чтения без действия тяжёл; таблица: «место, куда смотрят и возвращаются» в миниатюре, как Историю). Только чтение, ничего не меняет
+- States: сочетание для открытия Barlist стёрто в Настройках: «Не задано»; оно всегда текущее из Настроек, с пометкой «меняется в Настройках»; длинный список прокручивается, заголовок и «Готово» остаются наверху
+- Words: заголовок и пункт меню «Сочетания клавиш» (⌘/); кнопка «Готово»; разделы «Barlist», «Задачи», «История»; строки названы как пункты меню («Новый проект», «Переместить в проект выше», «Восстановить», …) или как действие («Перейти к строке по первым буквам», «Открыть или закрыть проект вместе с подпроектами»)
+- Access: VoiceOver читает строку целиком: «Удалить, ⌘⌫»; заголовок «Сочетания клавиш» помечен как заголовок, разделы тоже; Esc и Return закрывают
+Status: done (a page inside Barlist, `ShortcutsView`, built from `ShortcutList`, which the self-test reads; the first line reads the current global shortcut from KeyboardShortcuts. Any other ⌘ command closes the list first, so it acts on the page it names. Self-test covers ⌘/, the «…» item on both pages, Esc, ⌘/ again, ⌘1 and a fresh open. Unverified by hand: «Готово» with a real click, scrolling with the wheel, VoiceOver reading the rows)
 
 ## M5 System
 Итог: Barlist сам запускается, его хоткей настраивается, иконка не теряется.

@@ -144,4 +144,53 @@ extension SelfTest {
               "responder \(panel.firstResponder.map { "\(type(of: $0))" } ?? "nil") page \(tasks.page)")
         controller.close()
     }
+
+    // MARK: S-033
+
+    static func shortcutListChecks(_ delegate: AppDelegate) async {
+        let controller = delegate.panel!
+        let panel = controller.panel!
+        let tasks = delegate.tasks
+        await openPanel(delegate)
+        commandKey("/", code: 44, in: panel)
+        await waitUntil { tasks.showsShortcuts }
+        let keys = ShortcutList.current.flatMap(\.rows).map(\.keys).joined(separator: " ")
+        let wanted = ["↑", "↓", "←", "→", "⌥", "Return", "Space", "⌘⌫", "⌘]", "⌘[", "⌘↑", "⌘↓", "⌘Z", "⌘F", "⌘1", "⌘2", "Esc", "⌘/", "⌘R"]
+        check("S-033 ⌘/ shows «Сочетания клавиш» in place of the page, no field keeps the keyboard",
+              tasks.showsShortcuts && panel.isVisible && !(panel.firstResponder is NSText) && panel.attachedSheet == nil)
+        check("S-033 the list has ↑↓ ←→, ⌥, Return, Space, ⌘⌫, ⌘] ⌘[, ⌘↑ ⌘↓, ⌘Z, ⌘F, ⌘1 ⌘2, Esc, ⌘/ and ⌘R",
+              wanted.allSatisfy(keys.contains), "missing \(wanted.filter { !keys.contains($0) })")
+        let global = GlobalShortcut.current.map(GlobalShortcut.text)
+        let opener = ShortcutList.current.first?.rows.first
+        check("S-033 the first line is the shortcut that opens Barlist, as Settings has it now",
+              global != nil && opener?.keys == global && opener?.note == "Меняется в Настройках", "\(opener?.keys ?? "-") vs \(global ?? "-")")
+        check("S-033 with no shortcut set it says «Не задано»",
+              ShortcutList.sections(global: nil).first?.rows.first?.keys == "Не задано")
+        typeText("ж", into: panel)
+        check("S-033 letters do nothing behind the list", tasks.showsShortcuts && tasks.selection == nil && tasks.addField?.stringValue.contains("ж") != true,
+              "shown \(tasks.showsShortcuts) selection \(tasks.selection.map(tasks.title(of:)) ?? "nil") field «\(tasks.addField?.stringValue ?? "nil")» \(panel.lastDismissReason)")
+        press(.escape, in: panel)
+        await waitUntil { fieldEditorOwner(panel) === tasks.addField && tasks.addField != nil }
+        check("S-033 Esc goes back to «Задачи», the cursor in «Новая задача», the panel open",
+              !tasks.showsShortcuts && panel.isVisible && fieldEditorOwner(panel) === tasks.addField)
+        let item = FooterMenu.make(for: tasks).items.first { $0.title == "Сочетания клавиш" }
+        check("S-033 «Сочетания клавиш» (⌘/) is in the «…» menu", item?.keyEquivalent == "/" && item?.keyEquivalentModifierMask == [.command])
+        commandKey("2", code: 19, in: panel)
+        await waitUntil { tasks.page == .history }
+        let historyItem = FooterMenu.make(for: tasks).items.first { $0.title == "Сочетания клавиш" }
+        if let historyItem, let action = historyItem.action { NSApp.sendAction(action, to: historyItem.target, from: historyItem) }
+        check("S-033 the History «…» menu opens it too", tasks.showsShortcuts && tasks.page == .history)
+        commandKey("/", code: 44, in: panel)
+        await waitUntil { (panel.firstResponder as? NSTextView)?.delegate === tasks.history.searchField }
+        check("S-033 ⌘/ again goes back to History, the cursor in «Поиск в Истории»", !tasks.showsShortcuts && tasks.page == .history
+              && (panel.firstResponder as? NSTextView)?.delegate === tasks.history.searchField)
+        tasks.showShortcuts()
+        commandKey("1", code: 18, in: panel)
+        check("S-033 ⌘1 closes the list and shows «Задачи»", !tasks.showsShortcuts && tasks.page == .tasks)
+        tasks.showShortcuts()
+        controller.close()
+        await openPanel(delegate)
+        check("S-033 the panel opens on the page, not the list", !tasks.showsShortcuts)
+        controller.close()
+    }
 }

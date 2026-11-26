@@ -16,14 +16,19 @@ struct PanelContentView: View {
                 LoadErrorView()
             } else {
                 VStack(alignment: .leading, spacing: 0) {
-                    PageSwitcher(controller: controller)
-                        .frame(maxWidth: .infinity)
-                        .gridProbe("page-switcher", area: "panel", edge: nil)
-                        .padding(.horizontal, Space.lg)
-                        .padding(.top, Space.md)
-                    switch controller.page {
-                    case .tasks: tasksPage
-                    case .history: HistoryView(controller: controller)
+                    if controller.showsShortcuts {
+                        // S-033: read-only, in place of the page.
+                        ShortcutsView(controller: controller)
+                    } else {
+                        PageSwitcher(controller: controller)
+                            .frame(maxWidth: .infinity)
+                            .gridProbe("page-switcher", area: "panel", edge: nil)
+                            .padding(.horizontal, Space.lg)
+                            .padding(.top, Space.md)
+                        switch controller.page {
+                        case .tasks: tasksPage
+                        case .history: HistoryView(controller: controller)
+                        }
                     }
                     Divider()
                     HStack {
