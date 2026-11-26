@@ -14,6 +14,7 @@ extension SelfTest {
         if !controller.isOpen { controller.show(below: delegate.statusItem.anchor) }
         _ = await waitForKey(controller.panel)
         let frontBefore = NSWorkspace.shared.frontmostApplication
+        print("NOTE S-040 front app before ⌘, \(frontBefore?.localizedName ?? "-"), Barlist active \(NSApp.isActive)")
         check("S-040 «Настройки…» is available from the panel", tasks.openSettings != nil)
 
         sendKeyEquivalent(",", in: controller.panel)
@@ -25,6 +26,11 @@ extension SelfTest {
         check("S-040 ⌘, in the panel opens the Settings window", true)
         check("S-040 the Settings window is key and Barlist is active", window.isKeyWindow && NSApp.isActive,
               "key \(window.isKeyWindow) active \(NSApp.isActive) front \(NSWorkspace.shared.frontmostApplication?.localizedName ?? "-")")
+        // AppKit picks a first control when the window turns key; noInitialFocus clears it.
+        try? await Task.sleep(for: .seconds(0.3))
+        let focus = window.firstResponder
+        check("S-040 Settings opens with nothing focused (the recorder not selected)", focus == nil || focus === window,
+              "first responder \(focus.map { String(describing: type(of: $0)) } ?? "nil")")
         let top = frontmostNormalWindowOwner()
         check("S-040 the Settings window is above every other app's windows", top == me.processIdentifier,
               "top window belongs to pid \(top.map(String.init) ?? "-"), Barlist is \(me.processIdentifier)")
@@ -48,6 +54,8 @@ extension SelfTest {
             check("S-040 closing Settings gives the keyboard back to \(frontBefore.localizedName ?? "the app before")",
                   !NSApp.isActive && NSWorkspace.shared.frontmostApplication == frontBefore,
                   "front \(NSWorkspace.shared.frontmostApplication?.localizedName ?? "-")")
+        } else {
+            print("NOTE S-040 hand-back not checked: Barlist was the front app before ⌘,")
         }
     }
 

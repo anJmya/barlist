@@ -45,7 +45,8 @@ private struct WindowHook: NSViewRepresentable {
     func updateNSView(_ probe: Probe, context: Context) {}
 
     final class Probe: NSView {
-        private var reopened = false
+        /// True from each open until the window first becomes key.
+        private var opening = true
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
@@ -60,18 +61,24 @@ private struct WindowHook: NSViewRepresentable {
         }
 
         @objc private func willClose(_ note: Notification) {
-            reopened = true
+            opening = true
         }
 
+        /// A window shown before its app is active (Settings from the panel)
+        /// becomes key later, and AppKit picks a first control again then,
+        /// like the shortcut recorder. Clear it on the first key after each open.
         @objc private func didBecomeKey(_ note: Notification) {
-            guard reopened, let window else { return }
-            reopened = false
+            guard opening, let window else { return }
+            opening = false
             clear(window)
         }
 
         /// AppKit picks a first control right after the window shows. Clear it after that.
         private func clear(_ window: NSWindow) {
-            DispatchQueue.main.async { window.makeFirstResponder(nil) }
+            DispatchQueue.main.async { [weak self] in
+                window.makeFirstResponder(nil)
+                if window.isKeyWindow { self?.opening = false }
+            }
         }
     }
 }
