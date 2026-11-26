@@ -25,5 +25,5 @@ for _ in {1..100}; do
   sleep 0.2
 done
 wait $pid
-cp $inbox/*.png $inbox/*.json $shots/ 2>/dev/null
+cp $inbox/*.png(N) $inbox/*.json(N) $shots/ 2>/dev/null
 ls $shots/*.png

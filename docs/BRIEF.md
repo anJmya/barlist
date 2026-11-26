@@ -24,7 +24,7 @@ Bundle id: `com.anton.barlist`. Исследование: [research/menubar-todo
 macOS 26 or later. Local data (SwiftData). Works offline. No accounts.
 
 ## System hooks
-- Status item с template SF Symbol фиксированной ширины.
+- Status item со своим template-глифом фиксированной ширины: тот же рисунок, что у иконки приложения (полоска меню-бара и панель с галочкой).
 - Глобальный хоткей открыть панель с фокусом в поле ввода, через KeyboardShortcuts. Переназначается в настройках, по умолчанию ⌃⌥Space (decided by the agent).
 - Запуск при входе через SMAppService.
 - Клавиатура как в Finder и OmniFocus: ↑↓ ←→, ⌥ для поддерева, Return, Space, ⌘⌫, ⌘] и ⌘[, ⌘↑ и ⌘↓, ⌘Z, Esc.

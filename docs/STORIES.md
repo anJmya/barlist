@@ -13,7 +13,7 @@ As the user, I click the Barlist icon in the menu bar and a panel with my tasks 
 Screens: panel-tasks
 Acceptance:
 - [x] [self] Приложение запускается без иконки в Dock и без главного окна (LSUIElement).
-- [x] [snap] Иконка — template SF Symbol фиксированной ширины, в светлой и тёмной теме. (status-item-light/-dark: шаблон на подложке меню-бара; status-item-menubar: настоящий меню-бар в текущей теме)
+- [x] [snap] Иконка — свой template-глиф фиксированной ширины (рисунок иконки приложения: полоска меню-бара и панель с галочкой), в светлой и тёмной теме. (status-item-light/-dark: шаблон на подложке меню-бара; status-item-menubar: настоящий меню-бар в текущей теме)
 - [x] [self] Клик по иконке открывает панель шириной 360 pt под ней, повторный клик закрывает. (клик через performClick кнопки)
 - [ ] [manual] Клик в другое приложение закрывает панель, Esc тоже закрывает. (unverified by hand; self-test covers Esc and loss of key status)
 - [ ] [self] Иконка на месте после sleep/wake и смены основного дисплея. (unverified: self-test only posts the wake and screen-change notifications)

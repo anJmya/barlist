@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- The panel that hangs under the menu bar, with a check cut out of it. -->
+  <defs>
+    <mask id="check">
+      <rect width="1024" height="1024" fill="#FFFFFF"/>
+    <rect x="358" y="550" width="205.1" height="92" rx="46" transform="rotate(45.00 404 596)" fill="#000000"/>
+    <rect x="438" y="630" width="312.0" height="92" rx="46" transform="rotate(-49.79 484 676)" fill="#000000"/>
+    </mask>
+  </defs>
+  <rect x="272" y="356" width="480" height="464" rx="116" fill="#FFFFFF" mask="url(#check)"/>
+</svg>

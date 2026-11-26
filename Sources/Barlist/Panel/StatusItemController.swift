@@ -1,11 +1,9 @@
 import AppKit
 
-/// The Barlist icon in the menu bar. A fixed-width template SF Symbol, so it
-/// follows the menu bar's light and dark look and never changes width
-/// (S-001). A click toggles the panel.
+/// The Barlist icon in the menu bar. A fixed-width template image of our own
+/// glyph (`StatusIcon`), so it follows the menu bar's light and dark look and
+/// never changes width (S-001). A click toggles the panel.
 final class StatusItemController {
-    static let symbolName = "checklist"
-
     let item: NSStatusItem
     private let panel: PanelController
     private var observers: [NSObjectProtocol] = []
@@ -15,9 +13,7 @@ final class StatusItemController {
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         item.isVisible = true
         if let button = item.button {
-            let image = NSImage(systemSymbolName: Self.symbolName, accessibilityDescription: "Barlist")
-            image?.isTemplate = true
-            button.image = image
+            button.image = StatusIcon.image()
             button.imagePosition = .imageOnly
             button.setAccessibilityLabel("Barlist")
             // The shortcut joins the hint when it exists (S-030): «Открыть Barlist (⌃⌥Space)».

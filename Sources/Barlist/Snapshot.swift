@@ -59,7 +59,7 @@ enum Snapshot {
 
     /// The status item's own image, drawn the way the menu bar draws a
     /// template image: in the label color of a light or dark menu bar, on a
-    /// fixed stand-in background. Proves the symbol and its template flag in
+    /// fixed stand-in background. Proves the glyph and its template flag in
     /// both looks; status-item-menubar.png shows the real menu bar.
     private static func captureIcon(_ status: StatusItemController, appearance: NSAppearance?, to path: String) {
         guard let symbol = status.item.button?.image, symbol.isTemplate else {

@@ -45,8 +45,8 @@ enum SelfTest {
 
         let button = status.item.button
         check("S-001 status item is fixed width", status.item.length == NSStatusItem.squareLength)
-        check("S-001 icon is a template SF Symbol", button?.image?.isTemplate == true
-              && NSImage(systemSymbolName: StatusItemController.symbolName, accessibilityDescription: nil) != nil)
+        check("S-001 icon is the Barlist template glyph", button?.image?.isTemplate == true
+              && button?.image?.size == StatusIcon.size)
         check("S-001 VoiceOver name is Barlist", button?.accessibilityLabel() == "Barlist")
 
         // A click on the icon, through the button's own action.
