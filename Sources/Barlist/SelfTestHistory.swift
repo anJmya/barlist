@@ -47,7 +47,7 @@ extension SelfTest {
         check("S-020 the next ↓ selects the second line", history.selection == history.rows.dropFirst().first?.id)
         let menu = FooterMenu.make(for: tasks).items.filter { !$0.isSeparatorItem }.map(\.title)
         check("S-020 the «…» menu on History keeps Отменить, Повторить, Настройки…, Завершить Barlist",
-              menu.contains("Настройки…") && menu.last == "Завершить Barlist" && menu.first?.hasPrefix("Отменить") == true, "\(menu)")
+              menu.contains("Настройки…") && menu.last == "Завершить Barlist" && menu.contains { $0.hasPrefix("Отменить") }, "\(menu)")
         commandKey("1", code: 18, in: panel)
         await waitUntil { panel.contentView.flatMap { findView(TreeOutlineView.self, in: $0) } != nil }
         check("S-020 ⌘1 goes back to «Задачи», the tree on screen", tasks.page == .tasks && switcher?.selectedSegment == 0
@@ -102,6 +102,97 @@ extension SelfTest {
         check("S-021 the filter is remembered until the next open", history.filter == .deleted && filterControl()?.selectedSegment == 2
               && history.rows.allSatisfy(\.isDeleted))
         history.filter = .all
+        controller.close()
+        await restoreChecks(delegate)
+    }
+
+    // MARK: S-022
+
+    private static func restoreChecks(_ delegate: AppDelegate) async {
+        let controller = delegate.panel!
+        let panel = controller.panel!
+        let tasks = delegate.tasks
+        let history = tasks.history
+        let store = tasks.store
+        func open() async {
+            if panel.isVisible { controller.close() }
+            try? await Task.sleep(for: .seconds(0.4))
+            delegate.statusItem.item.button?.performClick(nil)
+            try? await Task.sleep(for: .seconds(0.3))
+            _ = await waitForKey(panel)
+        }
+        func restoredEvents(_ uid: UUID) -> Int {
+            ((try? store.context.fetch(FetchDescriptor<TaskEvent>())) ?? []).filter { $0.kind == .restored && $0.taskUID == uid }.count
+        }
+        func selectLine(of uid: UUID) {
+            history.select(nil)
+            while history.selectedEntry?.taskUID != uid, history.rows.contains(where: { $0.taskUID == uid }) {
+                let before = history.selection
+                press(.down, in: panel)
+                if history.selection == before { break }
+            }
+        }
+
+        // A task three levels down, in a project that is then deleted.
+        let trip = store.beginNewProject(in: nil)
+        store.finishNewProject(trip.uid, title: "Поездка")
+        let city = store.beginNewProject(in: trip.uid)
+        store.finishNewProject(city.uid, title: "Тбилиси")
+        guard let tickets = store.add("Купить билеты", to: city), let hotel = store.add("Найти жильё", to: city),
+              let first = store.add("Узнать про визу", to: city) else {
+            check("S-022 setup: three tasks in Поездка › Тбилиси", false)
+            return
+        }
+        let before = tasks.tree.children(of: .project(city.uid))
+        store.deleteProject(trip.uid)
+        await open()
+        commandKey("2", code: 19, in: panel)
+        await waitUntil { tasks.page == .history }
+        selectLine(of: hotel.uid)
+        let neighbor = history.rows.firstIndex { $0.taskUID == hotel.uid }.flatMap { history.rows.indices.contains($0 + 1) ? history.rows[$0 + 1].id : nil }
+        let item = FooterMenu.make(for: tasks).items.first { $0.title == "Восстановить" }
+        check("S-022 «Восстановить» (⌘R) is in the «…» menu, on for the selected line",
+              history.selectedEntry?.taskUID == hotel.uid && item?.isEnabled == true && item?.keyEquivalent == "r"
+              && item?.keyEquivalentModifierMask == [.command])
+        commandKey("r", code: 15, in: panel)
+        await waitUntil { !history.rows.contains { $0.taskUID == hotel.uid } }
+        check("S-022 ⌘R restores the task: open again, a restored event, its line leaves History",
+              hotel.isOpen && restoredEvents(hotel.uid) == 1 && !history.rows.contains { $0.taskUID == hotel.uid }
+              && tickets.deletedAt != nil && first.deletedAt != nil)
+        check("S-022 the deleted project comes back with its parent", trip.deletedAt == nil && city.deletedAt == nil)
+        check("S-022 the neighbor line is selected", neighbor == nil || history.selection == neighbor)
+        check("S-007 the menu says «Отменить восстановление»", tasks.undoManager.undoMenuItemTitle == "Отменить восстановление")
+        commandKey("z", code: 6, in: panel)
+        await waitUntil { history.rows.contains { $0.taskUID == hotel.uid } }
+        check("S-022 ⌘Z puts the task and its projects back in History, its line selected",
+              hotel.deletedAt != nil && trip.deletedAt != nil && city.deletedAt != nil && restoredEvents(hotel.uid) == 0
+              && history.selectedEntry?.taskUID == hotel.uid)
+        commandKey("z", code: 6, shift: true, in: panel)
+        check("S-007 ⇧⌘Z restores it again", hotel.isOpen && trip.deletedAt == nil)
+        // The other two from the footer menu, one at a time.
+        for uid in [tickets.uid, first.uid] {
+            selectLine(of: uid)
+            let restore = FooterMenu.make(for: tasks).items.first { $0.title == "Восстановить" }
+            if let restore, let action = restore.action { NSApp.sendAction(action, to: restore.target, from: restore) }
+        }
+        check("S-022 «Восстановить» in the «…» menu restores the selected line", tickets.isOpen && first.isOpen)
+        commandKey("1", code: 18, in: panel)
+        await waitUntil { panel.contentView.flatMap { findView(TreeOutlineView.self, in: $0) } != nil }
+        check("S-022 the restored tasks are in the tree at their old places, on screen",
+              tasks.tree.children(of: .project(city.uid)) == before
+              && before.allSatisfy { tasks.visible.contains($0) }, "\(tasks.tree.children(of: .project(city.uid))) vs \(before)")
+
+        // A done task in «Входящие» comes back too.
+        if let done = store.add("Выполненная для восстановления") {
+            store.setCompleted(done.uid, true)
+            tasks.endGracePeriods()
+            commandKey("2", code: 19, in: panel)
+            selectLine(of: done.uid)
+            commandKey("r", code: 15, in: panel)
+            check("S-022 a done task restores as open, back in «Входящие»", done.isOpen && done.project == nil
+                  && tasks.tree.children(of: .inbox).contains(.task(done.uid)))
+        }
+        commandKey("1", code: 18, in: panel)
         controller.close()
     }
 

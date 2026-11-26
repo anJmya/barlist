@@ -467,6 +467,25 @@ final class TaskListController {
         focusNewTask()
     }
 
+    // MARK: S-022 Restore
+
+    /// ⌘R or «Восстановить» on a History line: the task goes back to its
+    /// project as open. The line leaves; its neighbor is selected.
+    func restore(_ entry: HistoryEntry?) {
+        guard let entry, store.canRestore(entry.taskUID) else { return }
+        history.select(entry.id)
+        guard store.restore(entry.taskUID) else { return }
+        if store.task(entry.taskUID)?.project == nil, !inboxExpanded {
+            inboxExpanded = true
+            reload()
+        }
+        announce("Задача восстановлена")
+    }
+
+    func restoreSelected() { restore(history.selectedEntry) }
+
+    var canRestoreSelected: Bool { page == .history && history.selectedEntry != nil }
+
     // MARK: S-020 Pages
 
     /// «Задачи / История», ⌘1 and ⌘2.
@@ -539,6 +558,9 @@ final class TaskListController {
         switch (event.keyCode, mods) {
         case (18, [.command]): show(.tasks); return true          // ⌘1, by key position
         case (19, [.command]): show(.history); return true        // ⌘2
+        case (15, [.command]) where page == .history:             // ⌘R
+            restoreSelected()
+            return true
         default: break
         }
         switch (key, mods) {

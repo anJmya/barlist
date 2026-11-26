@@ -190,3 +190,96 @@ struct HistoryFilterTests {
         #expect(HistoryFilter.allCases.map(\.title) == ["Все", "Выполненные", "Удалённые"])
     }
 }
+
+@MainActor
+@Suite("S-022 Restore from History")
+struct RestoreTests {
+    @Test("Restore clears completedAt and deletedAt and writes restored")
+    func restores() throws {
+        let f = try HistoryFixture()
+        let done = try f.add("Сделано")
+        let gone = try f.add("Удалено")
+        try f.add("Открытая")
+        f.complete(done)
+        f.complete(gone)
+        f.delete(gone)
+        #expect(f.store.openTasks().map(\.title) == ["Открытая"])
+        #expect(f.store.restore(done.uid))
+        #expect(f.store.restore(gone.uid))
+        #expect(done.completedAt == nil && done.deletedAt == nil)
+        #expect(gone.completedAt == nil && gone.deletedAt == nil)
+        let restored = try f.context.fetch(FetchDescriptor<TaskEvent>()).filter { $0.kind == .restored }
+        #expect(Set(restored.compactMap(\.taskUID)) == [done.uid, gone.uid])
+        #expect(f.titles.isEmpty)
+        // Back at their old places, by sortIndex: each new task went on top.
+        #expect(f.store.openTasks().map(\.title) == ["Открытая", "Удалено", "Сделано"])
+        #expect(f.store.undoManager.undoMenuItemTitle == "Отменить восстановление")
+    }
+
+    @Test("An open task cannot be restored")
+    func openTask() throws {
+        let f = try HistoryFixture()
+        let task = try f.add("Открытая")
+        #expect(!f.store.canRestore(task.uid))
+        #expect(!f.store.restore(task.uid))
+    }
+
+    @Test("A deleted project comes back with its chain of parents; its other tasks stay deleted")
+    func restoresChain() throws {
+        let f = try HistoryFixture()
+        let work = f.project("Работа")
+        let site = f.project("Сайт", in: work)
+        let design = f.project("Дизайн", in: site)
+        let other = f.project("Найм", in: work)
+        let task = try f.add("Шрифт", to: design)
+        let sibling = try f.add("Иконки", to: design)
+        f.clock.advance(60)
+        f.store.deleteProject(work.uid)
+        f.store.setExpanded([work.uid, site.uid, design.uid], false)
+        #expect(f.store.restore(task.uid))
+        #expect([work, site, design].allSatisfy { $0.deletedAt == nil && $0.isExpanded })
+        #expect(other.deletedAt != nil)
+        #expect(sibling.deletedAt != nil)
+        let tree = f.store.tree()
+        #expect(tree.contains(.task(task.uid)))
+        #expect(tree.children(of: .project(design.uid)) == [.task(task.uid)])
+        #expect(tree.children(of: nil).contains(.project(work.uid)))
+    }
+
+    @Test("Undo puts the task and its projects back as they were, and removes the restored event")
+    func undo() throws {
+        let f = try HistoryFixture()
+        let home = f.project("Дом")
+        let task = try f.add("Плитка", to: home)
+        f.clock.advance(60)
+        f.store.deleteProject(home.uid)
+        let deletedAt = home.deletedAt
+        f.store.restore(task.uid)
+        f.store.undo()
+        #expect(task.deletedAt == deletedAt && home.deletedAt == deletedAt)
+        #expect(try f.context.fetch(FetchDescriptor<TaskEvent>()).filter { $0.kind == .restored }.isEmpty)
+        #expect(f.titles == ["Плитка"])
+        f.store.redo()
+        #expect(task.deletedAt == nil && home.deletedAt == nil)
+        #expect(f.store.lastUndoneTask == task.uid)
+    }
+
+    @Test("A task whose project was erased for good goes to «Входящие»")
+    func projectGone() throws {
+        let f = try HistoryFixture()
+        let trip = f.project("Поездка")
+        let task = try f.add("Билеты", to: trip)
+        f.complete(task)
+        f.clock.advance(60)
+        f.store.deleteProject(trip.uid)
+        // What «Очистить Историю…» does to a done task in an erased project.
+        task.project = nil
+        f.context.delete(trip)
+        try f.context.save()
+        #expect(f.store.restore(task.uid))
+        #expect(task.project == nil && task.isOpen)
+        #expect(f.store.openTasks().map(\.uid) == [task.uid])
+        let event = try f.context.fetch(FetchDescriptor<TaskEvent>()).first { $0.kind == .restored }
+        #expect(event?.projectPath == "")
+    }
+}

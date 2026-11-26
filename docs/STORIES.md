@@ -256,10 +256,16 @@ As the user, I click "Restore" on a History row (or press Command-R) and the tas
 Screens: panel-history
 Depends: S-020
 Acceptance:
-- [unit] Снимаются `completedAt` и `deletedAt`, пишется TaskEvent `restored`.
-- [unit] Если проект удалён, он восстанавливается вместе с цепочкой родителей; если удалён навсегда, задача уходит во «Входящие».
-- [self] Восстановленная задача видна в дереве на прежнем месте.
-Status: todo
+- [x] [unit] Снимаются `completedAt` и `deletedAt`, пишется TaskEvent `restored`.
+- [x] [unit] Если проект удалён, он восстанавливается вместе с цепочкой родителей; если удалён навсегда, задача уходит во «Входящие».
+- [x] [self] Восстановленная задача видна в дереве на прежнем месте. (⌘R and the «…» menu item; the projects above it open)
+UX:
+- Flow: выделить строку в Истории -> ⌘R, кнопка «Восстановить» в строке под мышью, «Восстановить» в контекстном меню строки или в меню «…» -> строка уходит из Истории, выделение на соседней -> задача открыта в своём проекте, проекты над ней раскрыты -> ⌘Z возвращает её в Историю
+- Surface: inline, кнопка в строке при наведении (одно действие над одной строкой); диалог не нужен, действие обратимо
+- States: ничего не выделено: «Восстановить» в меню «…» недоступен; проект удалён: возвращается вместе с цепочкой родителей; проект стёрт навсегда: задача во «Входящих»
+- Words: «Восстановить» (⌘R); подсказка кнопки «Вернуть задачу в её проект (⌘R)»; пункт меню «Отменить восстановление»
+- Access: VoiceOver объявляет «Задача восстановлена»; у строки действие «Восстановить»; всё доступно с клавиатуры (↑↓ и ⌘R)
+Status: done (one undo step, «Отменить восстановление»; only the projects above the task come back, their other deleted tasks stay in History. A task whose project was erased has no project left (S-024 moves it out first) and lands in «Входящие» at its old sortIndex. Unverified by hand: the «Восстановить» button that shows under the mouse, the row's context menu, VoiceOver «Задача восстановлена» and the row's VoiceOver action)
 
 ### S-023 Найти задачу в Истории
 As the user, I type in the History search field and the list narrows to matching titles and project names.

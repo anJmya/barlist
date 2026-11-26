@@ -38,6 +38,8 @@ enum FooterMenu {
         let menu = NSMenu(title: label)
         menu.autoenablesItems = false
         let undo = controller.undoManager
+        menu.addItem(restoreItem(enabled: controller.canRestoreSelected) { controller.restoreSelected() })
+        menu.addItem(.separator())
         menu.addItem(item(undo.undoMenuItemTitle, key: "z", enabled: undo.canUndo) { controller.undo() })
         menu.addItem(item(undo.redoMenuItemTitle, key: "z", modifiers: [.command, .shift], enabled: undo.canRedo) { controller.redo() })
         menu.addItem(.separator())
@@ -45,6 +47,11 @@ enum FooterMenu {
         menu.addItem(.separator())
         menu.addItem(item("Завершить Barlist", key: "q") { controller.quit() })
         return menu
+    }
+
+    /// «Восстановить», shown with ⌘R (S-022).
+    static func restoreItem(enabled: Bool = true, action: @escaping () -> Void) -> NSMenuItem {
+        item("Восстановить", key: "r", enabled: enabled, action: action)
     }
 
     /// The move commands, with the keys `TaskListController.handleListKey` reads.

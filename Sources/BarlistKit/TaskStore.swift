@@ -520,26 +520,26 @@ public final class TaskStore {
         undoManager.redo()
     }
 
-    // MARK: Helpers
+    // MARK: Helpers (internal: TaskStore+History.swift uses them too)
 
-    private func writeEvent(_ kind: TaskEventKind, for task: TaskItem, uid: UUID, date: Date) {
+    func writeEvent(_ kind: TaskEventKind, for task: TaskItem, uid: UUID, date: Date) {
         let event = TaskEvent(kind: kind, taskUID: task.uid, taskTitle: task.title,
                               projectPath: Queries.path(of: task.project), date: date)
         event.uid = uid
         context.insert(event)
     }
 
-    private func deleteEvent(_ uid: UUID) {
+    func deleteEvent(_ uid: UUID) {
         if let event = event(uid) { context.delete(event) }
     }
 
-    private func save() {
+    func save() {
         try? context.save()
     }
 
     /// Saves the action just done, registers its reverse as one undo step,
     /// and tells the views.
-    private func record(_ name: String, task: UUID,
+    func record(_ name: String, task: UUID,
                         undo: @escaping (TaskStore) -> Void, redo: @escaping (TaskStore) -> Void) {
         record(name, item: .task(task), undo: undo, redo: redo)
     }

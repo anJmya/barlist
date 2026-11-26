@@ -65,10 +65,14 @@ private struct HistoryList: View {
                     ForEach(history.days) { day in
                         Section {
                             ForEach(day.entries) { entry in
-                                HistoryRow(entry: entry, isSelected: history.selection == entry.id)
+                                HistoryRow(entry: entry, isSelected: history.selection == entry.id,
+                                           onRestore: { controller.restore(entry) })
                                     .id(entry.id)
                                     .contentShape(Rectangle())
                                     .onTapGesture { history.select(entry.id) }
+                                    .contextMenu {
+                                        Button("Восстановить") { controller.restore(entry) }
+                                    }
                             }
                         } header: {
                             HistoryDayHeader(title: day.title)
@@ -109,6 +113,8 @@ struct HistoryRow: View {
 
     let entry: HistoryEntry
     let isSelected: Bool
+    var onRestore: () -> Void = {}
+    @State private var isHovered = false
 
     var body: some View {
         HStack(spacing: Space.sm) {
@@ -125,6 +131,12 @@ struct HistoryRow: View {
                     .foregroundStyle(isSelected ? AnyShapeStyle(Palette.onAccent.opacity(0.8)) : AnyShapeStyle(.secondary))
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            if isHovered {
+                // S-022: the row's one action, under the mouse; also ⌘R and the menus.
+                Button("Восстановить", action: onRestore)
+                    .controlSize(.small)
+                    .help("Вернуть задачу в её проект (⌘R)")
+            }
             Text(History.time(entry.date))
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(isSelected ? AnyShapeStyle(Palette.onAccent.opacity(0.8)) : AnyShapeStyle(.secondary))
@@ -137,7 +149,9 @@ struct HistoryRow: View {
             }
         }
         .padding(.horizontal, Space.sm)
+        .onHover { isHovered = $0 }
         .accessibilityElement(children: .ignore)
+        .accessibilityAction(named: "Восстановить", onRestore)
         .accessibilityLabel("\(entry.isDeleted ? "Удалена" : "Выполнена"): \(entry.title), \(History.shownPath(entry.projectPath)), \(History.time(entry.date))")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
