@@ -58,3 +58,4 @@ The bama plugin has a skill for each step: `mac-design` (design rules),
 ## Git
 
 - Commit after each working change, with a message that says what the user can now do.
+- One commit per story, always (the user asked for this). The message names the story id (S-0xx) and holds that story's code, tests, self-test steps, snapshots and STORIES.md status. Do not group stories, even when they share files: finish and commit one story before starting the next.
