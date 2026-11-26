@@ -283,3 +283,50 @@ struct RestoreTests {
         #expect(event?.projectPath == "")
     }
 }
+
+@MainActor
+@Suite("S-023 Search History")
+struct HistorySearchTests {
+    private func line(_ title: String, _ path: String = "") -> HistoryEntry {
+        HistoryEntry(id: UUID(), taskUID: UUID(), kind: .completed, title: title, projectPath: path, date: .now)
+    }
+
+    @Test("Case- and diacritic-insensitive, in the title",
+          arguments: ["ёлку", "ЕЛКУ", "Елку", "ёЛк", "cafe", "CAFÉ"])
+    func folds(query: String) {
+        let lines = [line("Купить ёлку и украсить"), line("Зайти в Café")]
+        #expect(lines.contains { History.matches($0, query: query) })
+    }
+
+    @Test("Searches the project path too, written either way")
+    func path() {
+        let entry = line("Обновить главную", "Работа / Сайт")
+        #expect(History.matches(entry, query: "сайт"))
+        #expect(History.matches(entry, query: "работа › сайт"))
+        #expect(History.matches(entry, query: "работа / сайт"))
+        #expect(History.matches(entry, query: "главную работа"))
+        #expect(History.matches(line("Позвонить"), query: "входящие"))
+        #expect(!History.matches(entry, query: "дом"))
+    }
+
+    @Test("A blank query matches everything")
+    func blank() {
+        #expect(History.matches(line("Что угодно"), query: "  "))
+    }
+
+    @Test("The store applies the filter and the search together")
+    func store() throws {
+        let f = try HistoryFixture()
+        let work = f.project("Работа")
+        let a = try f.add("Отчёт", to: work)
+        let b = try f.add("Отчет для дома")
+        let c = try f.add("Счёт")
+        f.complete(a)
+        f.delete(b)
+        f.complete(c)
+        #expect(f.store.history(.all, matching: "ОТЧЕТ").map(\.title) == ["Отчет для дома", "Отчёт"])
+        #expect(f.store.history(.completed, matching: "отчет").map(\.title) == ["Отчёт"])
+        #expect(f.store.history(.all, matching: "работа").map(\.title) == ["Отчёт"])
+        #expect(f.store.history(.all, matching: "отпуск").isEmpty)
+    }
+}

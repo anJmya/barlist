@@ -272,9 +272,15 @@ As the user, I type in the History search field and the list narrows to matching
 Screens: panel-history-search
 Depends: S-020
 Acceptance:
-- [unit] Поиск без учёта регистра и диакритики, по названию задачи и пути проекта.
-- [snap] Пустой результат показывает «Ничего не найдено» с текстом запроса.
-Status: todo
+- [x] [unit] Поиск без учёта регистра и диакритики, по названию задачи и пути проекта.
+- [x] [snap] Пустой результат показывает «Ничего не найдено» с текстом запроса. (panel-history-search)
+UX:
+- Flow: ⌘2 или «История» -> фокус сразу в поле «Поиск в Истории» -> печатать: список сужается с каждой буквой, в пределах выбранного фильтра -> ↑↓ из поля выделяют строки, ⌘R восстанавливает -> Esc очищает поле, второй Esc закрывает панель; при следующем открытии поле пустое
+- Surface: inline, системное поле поиска над фильтром (страница, на которой печатают, получает фокус)
+- States: пустой результат: значок лупы, «Ничего не найдено» и «Нет задач по запросу «…»»; пустое поле: весь список
+- Words: плейсхолдер «Поиск в Истории»; «Ничего не найдено»
+- Access: VoiceOver «Поиск в Истории, поле поиска»; поиск не различает регистр и «ё/е», «é/e»
+Status: done (every word of the query must match, in any order; the search works inside the chosen filter and starts empty on each open. Self-test types into the field and checks ↓, Esc and the second Esc. Unverified by hand: the field's clear button, VoiceOver)
 
 ### S-024 Очистить Историю навсегда
 As the user, I choose "Clear History…" in the footer menu on the History page and confirm; deleted tasks are erased for good.

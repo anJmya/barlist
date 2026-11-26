@@ -463,6 +463,7 @@ final class TaskListController {
         // The panel opens on «Задачи», ready to type (S-001, S-030); the History
         // page keeps its filter (S-021).
         page = .tasks
+        history.query = ""
         reload()
         focusNewTask()
     }
@@ -499,9 +500,9 @@ final class TaskListController {
             focusNewTask()
         case .history:
             selection = nil
-            focusList()
             reload()
             history.select(nil)
+            history.focusSearch()
         }
     }
 

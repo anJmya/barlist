@@ -124,14 +124,8 @@ extension SelfTest {
         func restoredEvents(_ uid: UUID) -> Int {
             ((try? store.context.fetch(FetchDescriptor<TaskEvent>())) ?? []).filter { $0.kind == .restored && $0.taskUID == uid }.count
         }
-        func selectLine(of uid: UUID) {
-            history.select(nil)
-            while history.selectedEntry?.taskUID != uid, history.rows.contains(where: { $0.taskUID == uid }) {
-                let before = history.selection
-                press(.down, in: panel)
-                if history.selection == before { break }
-            }
-        }
+        // ↓ and ↑ are checked in S-020 and S-023; here the line is picked directly.
+        func selectLine(of uid: UUID) { history.select(task: uid) }
 
         // A task three levels down, in a project that is then deleted.
         let trip = store.beginNewProject(in: nil)
@@ -153,7 +147,8 @@ extension SelfTest {
         let item = FooterMenu.make(for: tasks).items.first { $0.title == "Восстановить" }
         check("S-022 «Восстановить» (⌘R) is in the «…» menu, on for the selected line",
               history.selectedEntry?.taskUID == hotel.uid && item?.isEnabled == true && item?.keyEquivalent == "r"
-              && item?.keyEquivalentModifierMask == [.command])
+              && item?.keyEquivalentModifierMask == [.command],
+              "page \(tasks.page) selected \(history.selectedEntry?.title ?? "-") rows \(history.rows.map(\.title)) responder \(panel.firstResponder.map { String(describing: type(of: $0)) } ?? "-")")
         commandKey("r", code: 15, in: panel)
         await waitUntil { !history.rows.contains { $0.taskUID == hotel.uid } }
         check("S-022 ⌘R restores the task: open again, a restored event, its line leaves History",
@@ -193,6 +188,79 @@ extension SelfTest {
                   && tasks.tree.children(of: .inbox).contains(.task(done.uid)))
         }
         commandKey("1", code: 18, in: panel)
+        controller.close()
+        await searchChecks(delegate)
+    }
+
+    // MARK: S-023
+
+    private static func searchChecks(_ delegate: AppDelegate) async {
+        let controller = delegate.panel!
+        let panel = controller.panel!
+        let tasks = delegate.tasks
+        let history = tasks.history
+        let store = tasks.store
+        func open() async {
+            if panel.isVisible { controller.close() }
+            try? await Task.sleep(for: .seconds(0.4))
+            delegate.statusItem.item.button?.performClick(nil)
+            try? await Task.sleep(for: .seconds(0.3))
+            _ = await waitForKey(panel)
+        }
+        func editingSearch() -> Bool {
+            guard let field = history.searchField else { return false }
+            return ((panel.firstResponder as? NSTextView)?.delegate as? NSSearchField) === field
+        }
+        func clear() {
+            history.searchField?.stringValue = ""
+            history.query = ""
+        }
+
+        let kitchen = store.beginNewProject(in: nil)
+        store.finishNewProject(kitchen.uid, title: "Кухня")
+        let coffee = store.add("Сварить КОФЕ", to: kitchen)
+        let tree = store.add("Ёлочные игрушки")
+        for task in [coffee, tree].compactMap({ $0 }) { store.setCompleted(task.uid, true) }
+        tasks.endGracePeriods()
+
+        await open()
+        commandKey("2", code: 19, in: panel)
+        await waitUntil { editingSearch() }
+        check("S-023 ⌘2 puts focus in «Поиск в Истории»", editingSearch()
+              && history.searchField?.placeholderString == "Поиск в Истории")
+        typeText("кофе", into: panel)
+        await waitUntil { history.query == "кофе" }
+        check("S-023 typing narrows the list, any case", history.query == "кофе" && history.rows.map(\.taskUID) == [coffee?.uid])
+        press(.down, in: panel)
+        check("S-023 ↓ in the field selects the first line, focus stays in the field",
+              history.selection == history.rows.first?.id && editingSearch())
+        clear()
+        typeText("елочные", into: panel)
+        await waitUntil { history.query == "елочные" }
+        check("S-023 «е» finds «ё»", history.rows.map(\.taskUID) == [tree?.uid])
+        clear()
+        typeText("кухня", into: panel)
+        await waitUntil { history.query == "кухня" }
+        check("S-023 the project path is searched too", history.rows.map(\.taskUID) == [coffee?.uid])
+        clear()
+        typeText("Отпуск", into: panel)
+        await waitUntil { history.query == "Отпуск" }
+        let empty = history.emptyState
+        check("S-023 no match says «Ничего не найдено» with the query", history.rows.isEmpty
+              && empty.title == "Ничего не найдено" && empty.text == "Нет задач по запросу «Отпуск»")
+        press(.escape, in: panel)
+        await waitUntil { history.query.isEmpty }
+        check("S-023 Esc clears the search and keeps the panel open", history.query.isEmpty && panel.isVisible
+              && history.searchField?.stringValue == "" && history.rows.count == history.entries.count)
+        press(.escape, in: panel)
+        check("S-023 the second Esc closes the panel", !panel.isVisible)
+        await open()
+        typeText("x", into: panel)
+        commandKey("2", code: 19, in: panel)
+        await waitUntil { editingSearch() }
+        check("S-023 the search starts empty on the next open", history.query.isEmpty && history.searchField?.stringValue == "")
+        commandKey("1", code: 18, in: panel)
+        tasks.addField?.stringValue = ""
         controller.close()
     }
 

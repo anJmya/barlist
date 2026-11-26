@@ -46,6 +46,15 @@ final class HistoryController {
             reload()
         }
     }
+    /// «Поиск в Истории» (S-023). Empty when the panel opens.
+    var query = "" {
+        didSet {
+            guard query != oldValue else { return }
+            reload()
+        }
+    }
+    @ObservationIgnored weak var searchField: NSSearchField?
+    @ObservationIgnored private var wantsSearchFocus = false
     /// The clock for «Сегодня» and «Вчера»; snapshots and tests keep it.
     @ObservationIgnored var now: () -> Date = { .now }
 
@@ -66,7 +75,11 @@ final class HistoryController {
 
     /// What the empty list says (S-020, S-021).
     var emptyState: (title: String, symbol: String, text: String?) {
-        switch filter {
+        let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !query.isEmpty, !entries.isEmpty {
+            return ("Ничего не найдено", "magnifyingglass", "Нет задач по запросу «\(query)»")
+        }
+        return switch filter {
         case .all: ("История пуста", "clock", "Здесь появятся выполненные и удалённые задачи")
         case .completed: ("Выполненных задач нет", "checkmark.circle", nil)
         case .deleted: ("Удалённых задач нет", "trash", nil)
@@ -78,7 +91,7 @@ final class HistoryController {
     func reload() {
         let previousIndex = selection.flatMap { id in rows.firstIndex { $0.id == id } }
         entries = store.history()
-        let shown = entries.filter(filter.includes)
+        let shown = entries.filter { filter.includes($0) && History.matches($0, query: query) }
         days = History.days(shown, now: now())
         rows = days.flatMap(\.entries)
         if let selected = selection, !rows.contains(where: { $0.id == selected }) {
@@ -96,6 +109,27 @@ final class HistoryController {
         guard let uid, let line = rows.first(where: { $0.taskUID == uid }) else { return }
         selection = line.id
         scrollRequest += 1
+    }
+
+    // MARK: S-023 Search
+
+    /// Focus in «Поиск в Истории» (on ⌘2), now or once the field is in the window.
+    func focusSearch() {
+        guard let searchField, let window = searchField.window else {
+            wantsSearchFocus = true
+            return
+        }
+        wantsSearchFocus = false
+        if searchField.currentEditor() == nil {
+            window.makeFirstResponder(searchField)
+            // The cursor after the query, as after typing it.
+            searchField.currentEditor()?.selectedRange = NSRange(location: (searchField.stringValue as NSString).length, length: 0)
+        }
+    }
+
+    func searchFieldAppeared(_ field: NSSearchField) {
+        searchField = field
+        if wantsSearchFocus { focusSearch() }
     }
 
     func moveSelection(by step: Int) {

@@ -8,6 +8,10 @@ struct HistoryView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            HistorySearchField(history: history)
+                .gridProbe("history-search", area: "panel", edge: nil)
+                .padding(.horizontal, Space.lg)
+                .padding(.top, Space.sm)
             HistoryFilterPicker(history: history)
                 .frame(maxWidth: .infinity)
                 .gridProbe("history-filter", area: "panel", edge: nil)

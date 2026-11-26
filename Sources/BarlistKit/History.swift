@@ -148,3 +148,27 @@ extension TaskStore {
         history().filter(filter.includes)
     }
 }
+
+extension History {
+    /// S-023: true when every word of `query` is in the title or the project
+    /// path, ignoring case and diacritics («ё» finds «е», «e» finds «é»).
+    /// A blank query matches everything.
+    public static func matches(_ entry: HistoryEntry, query: String) -> Bool {
+        let words = fold(query).split(whereSeparator: \.isWhitespace)
+        guard !words.isEmpty else { return true }
+        let text = fold("\(entry.title) \(entry.projectPath) \(shownPath(entry.projectPath))")
+        return words.allSatisfy { text.contains($0) }
+    }
+
+    /// Lower case with no diacritics, the way search compares text.
+    static func fold(_ text: String) -> String {
+        text.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: Locale(identifier: "ru_RU"))
+    }
+}
+
+extension TaskStore {
+    /// The History lines under a filter and a search, newest first (S-021, S-023).
+    public func history(_ filter: HistoryFilter, matching query: String) -> [HistoryEntry] {
+        history(filter).filter { History.matches($0, query: query) }
+    }
+}
