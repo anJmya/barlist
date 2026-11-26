@@ -12,18 +12,18 @@
 As the user, I click the Barlist icon in the menu bar and a panel with my tasks opens under it; clicking elsewhere closes it.
 Screens: panel-tasks
 Acceptance:
-- [self] Приложение запускается без иконки в Dock и без главного окна (LSUIElement).
-- [snap] Иконка — template SF Symbol фиксированной ширины, в светлой и тёмной теме.
-- [self] Клик по иконке открывает панель шириной 360 pt под ней, повторный клик закрывает.
-- [manual] Клик в другое приложение закрывает панель, Esc тоже закрывает.
-- [self] Иконка на месте после sleep/wake и смены основного дисплея.
+- [x] [self] Приложение запускается без иконки в Dock и без главного окна (LSUIElement).
+- [x] [snap] Иконка — template SF Symbol фиксированной ширины, в светлой и тёмной теме. (status-item-light/-dark: шаблон на подложке меню-бара; status-item-menubar: настоящий меню-бар в текущей теме)
+- [x] [self] Клик по иконке открывает панель шириной 360 pt под ней, повторный клик закрывает. (клик через performClick кнопки)
+- [ ] [manual] Клик в другое приложение закрывает панель, Esc тоже закрывает. (unverified by hand; self-test covers Esc and loss of key status)
+- [ ] [self] Иконка на месте после sleep/wake и смены основного дисплея. (unverified: self-test only posts the wake and screen-change notifications)
 UX:
 - Flow: клик по иконке в меню-баре -> панель под иконкой, фокус в поле «Новая задача» -> Esc, клик снаружи или повторный клик закрывают; ничего не теряется
 - Surface: панель NSPanel из меню-бара (инструмент, к которому возвращаются и смотрят на результат); меню из иконки не подходит, потому что дерево слишком сложно для меню (HIG)
 - States: первый запуск открывает «Входящие» с пустым состоянием из S-003; если данные не загрузились, внутри панели показан текст «Не удалось загрузить задачи. Перезапустите Barlist.» и кнопка «Завершить Barlist»
 - Words: подсказка иконки «Открыть Barlist (⌃⌥Space)»
 - Access: VoiceOver называет иконку «Barlist»; Esc закрывает; при Reduce Motion панель появляется без анимации сдвига
-Status: todo
+Status: in progress (manual and sleep/wake lines unverified; the tooltip gets «(⌃⌥Space)» with S-030; the load-error state comes with S-002)
 
 ### S-002 Хранить задачи локально между запусками
 As the user, I quit and relaunch Barlist and all my tasks are still there in the same order.

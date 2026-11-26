@@ -5,3 +5,6 @@ build/
 xcuserdata/
 DerivedData/
 .swiftpm/
+*.xcodeproj/
+.env*
+/shots/
