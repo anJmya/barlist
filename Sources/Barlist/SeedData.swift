@@ -1,0 +1,62 @@
+import BarlistKit
+import Foundation
+import SwiftData
+
+/// Sample data for snapshots: APP_SEED=1 with APP_STORE set fills an empty
+/// store. Only what a person can make in the app (S-002): titles, the
+/// project a task is in, order, completedAt, deletedAt, plus the History
+/// events those actions write. Nothing the stories do not let people create.
+@MainActor
+enum SeedData {
+    static func insertIfRequested(into model: AppModel) {
+        guard ProcessInfo.processInfo.environment["APP_SEED"] == "1" else { return }
+        guard Store.isOverridden else {
+            print("APP_SEED ignored: APP_STORE must point to a test store")
+            return
+        }
+        guard let context = model.container?.mainContext,
+              ((try? context.fetchCount(FetchDescriptor<TaskItem>())) ?? 0) == 0 else { return }
+        insert(into: context, now: .now)
+        try? context.save()
+    }
+
+    static func insert(into context: ModelContext, now: Date) {
+        func ago(_ hours: Double) -> Date { now.addingTimeInterval(-hours * 3_600) }
+        func event(_ kind: TaskEventKind, _ task: TaskItem, _ date: Date) {
+            context.insert(TaskEvent(kind: kind, taskTitle: task.title, projectPath: Queries.path(of: task.project), date: date))
+        }
+        func task(_ title: String, in project: Project? = nil, at index: Int, created hours: Double) -> TaskItem {
+            let task = TaskItem(title: title, project: project, sortIndex: Double(index), createdAt: ago(hours))
+            context.insert(task)
+            event(.created, task, task.createdAt)
+            return task
+        }
+
+        // «Входящие»: short and long titles.
+        _ = task("Позвонить Анне", at: 0, created: 1)
+        _ = task("Записаться к стоматологу", at: 1, created: 3)
+        _ = task("Прочитать статью про local-first и выписать три идеи, которые стоит попробовать в Barlist", at: 2, created: 5)
+        _ = task("Продлить паспорт", at: 3, created: 26)
+        _ = task("Купить батарейки для мыши", at: 4, created: 30)
+
+        // Projects, one level of sub-projects.
+        let work = Project(title: "Работа", sortIndex: 0, createdAt: ago(200))
+        let site = Project(title: "Сайт", parent: work, sortIndex: 0, createdAt: ago(190))
+        let home = Project(title: "Дом", sortIndex: 1, createdAt: ago(180))
+        [work, site, home].forEach(context.insert)
+        _ = task("Подготовить квартальный отчёт", in: work, at: 0, created: 48)
+        _ = task("Обновить главную страницу", in: site, at: 0, created: 40)
+        _ = task("Поменять фильтр в вытяжке", in: home, at: 0, created: 72)
+
+        // Done and deleted: they live in History.
+        let done = task("Оплатить интернет", at: 5, created: 50)
+        done.completedAt = ago(20)
+        event(.completed, done, ago(20))
+        let doneWork = task("Отправить счёт клиенту", in: work, at: 1, created: 60)
+        doneWork.completedAt = ago(2)
+        event(.completed, doneWork, ago(2))
+        let gone = task("Старая идея для блога", in: site, at: 1, created: 100)
+        gone.deletedAt = ago(30)
+        event(.deleted, gone, ago(30))
+    }
+}

@@ -1,0 +1,99 @@
+import Foundation
+import SwiftData
+
+// The data model from docs/BRIEF.md ("Data"). CloudKit-ready from day one:
+// every relationship is optional and has an inverse, every attribute has a
+// default, nothing is `.unique`, no `.deny` delete rule. To-many relationships
+// are unordered, so order lives in `sortIndex`. A later schema may only add.
+
+/// A folder in the tree. Holds tasks and sub-projects (Подпроект).
+@Model
+public final class Project {
+    public var title: String = ""
+    /// nil for a top-level project.
+    @Relationship(inverse: \Project.children)
+    public var parent: Project?
+    /// Unordered; sort by `sortIndex`. Deleting a project for good (Очистить Историю)
+    /// takes its subtree with it; everyday deletion is soft (`deletedAt`).
+    @Relationship(deleteRule: .cascade)
+    public var children: [Project]? = []
+    /// Unordered; sort by `sortIndex`. Inverse of `TaskItem.project`.
+    @Relationship(deleteRule: .cascade, inverse: \TaskItem.project)
+    public var tasks: [TaskItem]? = []
+    public var sortIndex: Double = 0
+    public var isExpanded: Bool = false
+    public var createdAt: Date = Date.now
+    public var deletedAt: Date?
+
+    public init(title: String, parent: Project? = nil, sortIndex: Double = 0, createdAt: Date = .now) {
+        self.title = title
+        self.parent = parent
+        self.sortIndex = sortIndex
+        self.createdAt = createdAt
+    }
+}
+
+/// One task (Задача). `project == nil` means it lives in «Входящие».
+@Model
+public final class TaskItem {
+    public var title: String = ""
+    public var project: Project?
+    public var sortIndex: Double = 0
+    public var createdAt: Date = Date.now
+    public var completedAt: Date?
+    public var deletedAt: Date?
+
+    public init(title: String, project: Project? = nil, sortIndex: Double = 0, createdAt: Date = .now) {
+        self.title = title
+        self.project = project
+        self.sortIndex = sortIndex
+        self.createdAt = createdAt
+    }
+
+    public var isInInbox: Bool { project == nil }
+    /// Shown on the Tasks page: not completed and not deleted.
+    public var isOpen: Bool { completedAt == nil && deletedAt == nil }
+}
+
+/// What happened to a task. Stored as its raw string (`TaskEvent.kindRaw`),
+/// because SwiftData predicates cannot read Codable enums.
+public enum TaskEventKind: String, CaseIterable, Sendable {
+    case created, completed, uncompleted, deleted, restored, renamed
+}
+
+/// One line of the History journal. Keeps the title and project path as text,
+/// so the journal still reads right after the task or project changes.
+@Model
+public final class TaskEvent {
+    public var kindRaw: String = TaskEventKind.created.rawValue
+    public var taskTitle: String = ""
+    /// Project titles from the root, like "Работа / Сайт"; "" for «Входящие».
+    public var projectPath: String = ""
+    public var date: Date = Date.now
+
+    public init(kind: TaskEventKind, taskTitle: String, projectPath: String, date: Date = .now) {
+        self.kindRaw = kind.rawValue
+        self.taskTitle = taskTitle
+        self.projectPath = projectPath
+        self.date = date
+    }
+
+    public var kind: TaskEventKind {
+        get { TaskEventKind(rawValue: kindRaw) ?? .created }
+        set { kindRaw = newValue.rawValue }
+    }
+}
+
+/// The schema the app opens. Tests open the same one.
+public enum BarlistSchema {
+    public static let models: [any PersistentModel.Type] = [Project.self, TaskItem.self, TaskEvent.self]
+    public static var schema: Schema { Schema(models) }
+
+    /// A container on `url`, or in memory for tests. CloudKit stays off in v1
+    /// (BRIEF: "Not in version one"); the schema is ready for it.
+    public static func container(url: URL? = nil) throws -> ModelContainer {
+        let configuration = url.map { ModelConfiguration(schema: schema, url: $0, cloudKitDatabase: .none) }
+            ?? ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+        return try ModelContainer(for: schema, configurations: configuration)
+    }
+}

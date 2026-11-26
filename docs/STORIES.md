@@ -23,16 +23,16 @@ UX:
 - States: первый запуск открывает «Входящие» с пустым состоянием из S-003; если данные не загрузились, внутри панели показан текст «Не удалось загрузить задачи. Перезапустите Barlist.» и кнопка «Завершить Barlist»
 - Words: подсказка иконки «Открыть Barlist (⌃⌥Space)»
 - Access: VoiceOver называет иконку «Barlist»; Esc закрывает; при Reduce Motion панель появляется без анимации сдвига
-Status: in progress (manual and sleep/wake lines unverified; the tooltip gets «(⌃⌥Space)» with S-030; the load-error state comes with S-002)
+Status: in progress (manual and sleep/wake lines unverified; the tooltip gets «(⌃⌥Space)» with S-030; the load-error state is built but not exercised by a test)
 
 ### S-002 Хранить задачи локально между запусками
 As the user, I quit and relaunch Barlist and all my tasks are still there in the same order.
 Depends: S-001
 Acceptance:
-- [unit] Модели Project, TaskItem, TaskEvent в SwiftData: связи опциональны, у полей есть значения по умолчанию, нет `.unique`.
-- [unit] Порядок задаётся `sortIndex` и сохраняется после перезапуска контейнера.
-- [self] Snapshot-режим заполняет хранилище seed-данными (только title, project, порядок, completedAt, deletedAt).
-Status: todo
+- [x] [unit] Модели Project, TaskItem, TaskEvent в SwiftData: связи опциональны, у полей есть значения по умолчанию, нет `.unique`.
+- [x] [unit] Порядок задаётся `sortIndex` и сохраняется после перезапуска контейнера.
+- [x] [self] Snapshot-режим заполняет хранилище seed-данными (только title, project, порядок, completedAt, deletedAt).
+Status: done
 
 ### S-003 Добавить задачу из поля ввода
 As the user, I type a title in the field at the top of the panel and press Return; the task appears at the top of the current list.

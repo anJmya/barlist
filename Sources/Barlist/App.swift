@@ -1,4 +1,6 @@
 import AppKit
+import BarlistKit
+import SwiftData
 import SwiftUI
 
 // Barlist lives only in the menu bar (LSUIElement): no Dock icon, no main window.
@@ -35,8 +37,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Info.plist says LSUIElement; a binary started from a terminal still needs telling.
         NSApp.setActivationPolicy(.accessory)
+        SeedData.insertIfRequested(into: model)
         let content = PanelContentView()
             .environment(model)
+            .modelContainer(model.container ?? Store.emptyContainer)
             .themed()
             .overlay { if GridOverlay.enabled { GridOverlay() } }
         panel = PanelController(content: content)
@@ -57,6 +61,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 /// App-wide state that the panel and Settings share.
 @Observable
 final class AppModel {
+    /// nil when the database failed to open; the panel then says so (S-001 States).
+    let container: ModelContainer?
+    let loadError: String?
+
+    init() {
+        switch Store.makeContainer() {
+        case .success(let container): (self.container, loadError) = (container, nil)
+        case .failure(let error): (container, loadError) = (nil, "\(error)")
+        }
+    }
+
     /// Settings reopens on the last tab. Test and snapshot runs leave it alone.
     var settingsTab: SettingsTab = SettingsTab(rawValue: UserDefaults.standard.string(forKey: "settings.tab") ?? "") ?? .general {
         didSet { if !Store.isOverridden { UserDefaults.standard.set(settingsTab.rawValue, forKey: "settings.tab") } }
@@ -79,4 +94,13 @@ enum Store {
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir.appending(path: "Barlist.store")
     }
+
+    static func makeContainer() -> Result<ModelContainer, Error> {
+        Result { try BarlistSchema.container(url: url) }
+    }
+
+    /// An in-memory stand-in so the panel can still show its error state.
+    static let emptyContainer: ModelContainer = {
+        do { return try BarlistSchema.container() } catch { fatalError("In-memory store failed: \(error)") }
+    }()
 }

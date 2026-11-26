@@ -1,4 +1,6 @@
 import AppKit
+import BarlistKit
+import SwiftData
 
 /// Self-test for agents: runs the app's real functions on a test store,
 /// prints PASS or FAIL per check, and quits with exit code 0 or 1.
@@ -23,6 +25,7 @@ enum SelfTest {
         Task {
             try? await Task.sleep(for: .seconds(0.5))
             await panelChecks(delegate)
+            storeChecks(delegate)
             print(failures == 0 ? "SELFTEST PASS \(count) checks" : "SELFTEST FAIL \(failures) of \(count) checks")
             finish(code: failures == 0 ? 0 : 1)
         }
@@ -98,6 +101,40 @@ enum SelfTest {
         let frame = PanelController.frame(below: NSRect(x: 1568, y: 968, width: 32, height: 32),
                                           size: NSSize(width: 360, height: 480), screen: screen)
         check("S-001 panel near the screen edge stays on screen", frame.maxX <= screen.maxX && frame.maxY <= 968, "\(frame)")
+    }
+
+    // MARK: S-002
+
+    private static func storeChecks(_ delegate: AppDelegate) {
+        check("S-002 the database opens", delegate.model.container != nil, delegate.model.loadError ?? "")
+        guard let container = delegate.model.container else { return }
+        let context = container.mainContext
+
+        // Order survives a second container on the same file (what a relaunch opens).
+        let titles = ["Первая", "Вторая", "Третья"]
+        for (index, title) in titles.enumerated().reversed() {
+            context.insert(TaskItem(title: title, sortIndex: Double(index)))
+        }
+        try? context.save()
+        let reopened = try? BarlistSchema.container(url: Store.url)
+        let order = reopened.flatMap { try? Queries.inboxTasks(in: $0.mainContext).map(\.title) } ?? []
+        check("S-002 tasks keep their order in a reopened store", order == titles, "\(order)")
+
+        // Seed data: only what people can make.
+        guard let seeded = try? BarlistSchema.container() else { return }
+        SeedData.insert(into: seeded.mainContext, now: .now)
+        let tasks = (try? seeded.mainContext.fetch(FetchDescriptor<TaskItem>())) ?? []
+        let projects = (try? seeded.mainContext.fetch(FetchDescriptor<Project>())) ?? []
+        let events = (try? seeded.mainContext.fetch(FetchDescriptor<TaskEvent>())) ?? []
+        check("S-002 seed fills «Входящие» and projects", !tasks.filter(\.isInInbox).isEmpty && !projects.isEmpty)
+        check("S-002 seed sets only title, project, order, completedAt, deletedAt",
+              projects.allSatisfy { !$0.isExpanded && $0.deletedAt == nil }
+              && tasks.allSatisfy { !($0.completedAt != nil && $0.deletedAt != nil) })
+        check("S-002 seed events are ones those actions write",
+              Set(events.map(\.kind)).isSubset(of: [.created, .completed, .deleted])
+              && events.filter { $0.kind == .created }.count == tasks.count)
+        check("S-002 seed has distinct sortIndex per list",
+              Dictionary(grouping: tasks) { $0.project?.title ?? "" }.values.allSatisfy { Set($0.map(\.sortIndex)).count == $0.count })
     }
 
     // MARK: Helpers
