@@ -244,10 +244,18 @@ final class TaskListController {
 
     // MARK: S-005 Rename, S-011 name a new project
 
-    func beginRename(_ uid: UUID? = nil) {
-        guard let uid = uid ?? selectedTask, tree.task(uid) != nil else { return }
-        beginEditing(.task(uid))
+    /// Return or a double-click: the title of a task or project opens in a field (S-005, S-015).
+    func beginRename(_ item: TreeItem? = nil) {
+        guard let item = item ?? selection else { return }
+        switch item {
+        case .task(let uid): guard tree.task(uid) != nil else { return }
+        case .project(let uid): guard tree.project(uid) != nil else { return }
+        case .inbox: return
+        }
+        beginEditing(item)
     }
+
+    func beginRename(task uid: UUID) { beginRename(.task(uid)) }
 
     private func beginEditing(_ item: TreeItem) {
         if let editing, editing != item { finishRename() }
@@ -275,7 +283,8 @@ final class TaskListController {
         let saved: Bool = switch item {
         case .task(let uid): store.rename(uid, to: title)
         case .project(let uid) where uid == newProject: store.finishNewProject(uid, title: title)
-        default: true
+        case .project(let uid): store.renameProject(uid, to: title)
+        case .inbox: true
         }
         guard saved else {
             renameIsEmpty = true
@@ -330,12 +339,54 @@ final class TaskListController {
 
     // MARK: S-006 Delete
 
+    /// ⌘⌫ or «Удалить»: a task, or a project with everything in it (S-016). No confirmation.
     func deleteSelected() {
-        guard let uid = selectedTask else { return }
-        if editing == .task(uid) { cancelRename() }
-        graceTasks[uid]?.cancel()
-        store.delete(uid)
-        announce("Задача удалена")
+        switch selection {
+        case .task(let uid):
+            if editing == .task(uid) { cancelRename() }
+            graceTasks[uid]?.cancel()
+            store.delete(uid)
+            announce("Задача удалена")
+        case .project(let uid):
+            if let editing, editing == .project(uid) || tree.isDescendant(editing, of: .project(uid)) { cancelRename() }
+            // A new project with no name yet just goes away (Esc did that already).
+            guard store.project(uid) != nil else { return }
+            store.deleteProject(uid)
+            announce("Проект удалён")
+        default: return
+        }
+    }
+
+    var canDeleteSelected: Bool { selection?.isTask == true || selection?.isProject == true }
+
+    // MARK: S-017, S-018 Move
+
+    /// ⌘↑ ⌘↓ ⌘] ⌘[ on the selected row. The row stays selected and on screen.
+    func moveSelected(_ direction: TaskStore.MoveDirection) {
+        guard let item = selection else { return }
+        finishRename()
+        guard store.move(item, direction) else { return }
+        // A task taken out of a top-level project lands in «Входящие».
+        if !visible.contains(item), tree.parent(of: item) == .inbox {
+            inboxExpanded = true
+            reload()
+        }
+        selection = item
+        announce("Перемещено")
+    }
+
+    func canMoveSelected(_ direction: TaskStore.MoveDirection) -> Bool {
+        selection.map { store.canMove($0, direction) } ?? false
+    }
+
+    // MARK: Tooltips
+
+    /// Rows whose title is cut, so their tooltip shows the whole title. Kept
+    /// for the self-test; the rows draw the tooltip themselves.
+    @ObservationIgnored private(set) var truncated: Set<TreeItem> = []
+
+    func setTruncated(_ item: TreeItem, _ isTruncated: Bool) {
+        if isTruncated { truncated.insert(item) } else { truncated.remove(item) }
     }
 
     // MARK: S-014 Expand and collapse
@@ -427,11 +478,21 @@ final class TaskListController {
             guard let task = selectedTask else { return false }
             toggleComplete(task)
         case (36, []), (76, []):                                  // Return, Enter
-            guard selectedTask != nil else { return false }
+            guard selection?.isTask == true || selection?.isProject == true else { return false }
             beginRename()
         case (51, [.command]), (117, [.command]):                 // ⌘⌫, ⌘⌦
-            guard selectedTask != nil else { return false }
+            guard canDeleteSelected else { return false }
             deleteSelected()
+        case (126, [.command]), (125, [.command]),                // ⌘↑, ⌘↓
+             (30, [.command]), (33, [.command]):                  // ⌘], ⌘[ (by key position, any layout)
+            guard selection != nil else { return false }
+            let direction: TaskStore.MoveDirection = switch event.keyCode {
+            case 126: .up
+            case 125: .down
+            case 30: .intoProjectAbove
+            default: .outOfProject
+            }
+            moveSelected(direction)
         case (48, []):                                            // Tab: to the add field, target kept
             focusAddField()
         default: return false

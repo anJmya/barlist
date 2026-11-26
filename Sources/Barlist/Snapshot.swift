@@ -91,7 +91,7 @@ enum Snapshot {
                 tasks.select(task: deep.uid)
             }
         case "panel-edit":
-            if let first = tasks.rows.first { tasks.select(task: first.uid); tasks.beginRename(first.uid) }
+            if let first = tasks.rows.first { tasks.select(task: first.uid); tasks.beginRename(task: first.uid) }
         case "panel-edit-project":
             // S-011, S-012: a new subproject in Работа, its name ready to type.
             tasks.setExpanded(.inbox, false)

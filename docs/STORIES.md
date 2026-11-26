@@ -105,7 +105,7 @@ Status: done (self-test checks the selection moves to the neighbor; unverified b
 As the user, I press Command-Z / Shift-Command-Z in the panel to undo or redo add, complete, rename, delete and move.
 Depends: S-004, S-005, S-006
 Acceptance:
-- [ ] [self] Каждое из пяти действий отменяется ⌘Z и повторяется ⇧⌘Z. (добавление, выполнение, переименование и удаление проверены; перемещение появится в S-017/S-018)
+- [x] [self] Каждое из пяти действий отменяется ⌘Z и повторяется ⇧⌘Z. (also project rename, project delete, ⌘↑/⌘↓ and ⌘]/⌘[)
 - [x] [self] Стек отмены не теряется при закрытии и открытии панели в течение сессии.
 UX:
 - Flow: ⌘Z или «Отменить …» в меню «…» -> последнее действие отменено, затронутая строка выделена и видна -> ⇧⌘Z повторяет
@@ -113,7 +113,7 @@ UX:
 - States: нечего отменять: пункт недоступен (серый) и называется просто «Отменить»
 - Words: «Отменить добавление задачи», «Отменить выполнение», «Отменить переименование», «Отменить удаление», «Отменить перемещение», то же с «Повторить …»
 - Access: VoiceOver объявляет отменённое действие («Удаление отменено»)
-Status: in progress (four of five actions; move comes with M2. Undo removes the History event the action wrote, so History shows only what really happened. Unverified by hand: VoiceOver)
+Status: done (names: «Отменить перемещение», «Отменить удаление проекта», «Отменить переименование» for tasks and projects. Undo removes the History event the action wrote, so History shows only what really happened. Unverified by hand: VoiceOver)
 
 ### S-008 Выйти из приложения из панели
 As the user, I open the "…" menu in the panel footer and choose Quit Barlist (or press Command-Q while the panel is open).
@@ -142,7 +142,7 @@ Acceptance:
 - [x] [snap] У проекта иконка папки, треугольник и счётчик открытых задач справа. (panel-tasks; счётчик считает открытые задачи всего поддерева, ноль не показывается)
 - [x] [snap] Дерево глубиной 5 уровней читается в 360 pt: отступ 16 pt на уровень, длинные названия обрезаются многоточием посередине. (panel-tasks-deep)
 - [x] [unit] Выполненные и удалённые задачи в дереве не показываются.
-Status: done («Входящие» is a row with its own triangle; inside a project subprojects come first, then tasks. All M1 checks pass on the tree. Unverified by hand: real mouse clicks on rows and the circle inside outline cells, double-click to rename, VoiceOver reading the tree)
+Status: done (a cut title shows the whole title in a tooltip, only when cut; the panel allows tooltips although Barlist is never the active app. «Входящие» is a row with its own triangle; inside a project subprojects come first, then tasks. All M1 checks pass on the tree. Unverified by hand: real mouse clicks on rows and the circle inside outline cells, double-click to rename, VoiceOver reading the tree)
 
 ### S-011 Создать проект
 As the user, I press Shift-Command-N (or "New Project" in the footer menu) and a new project appears with its name ready to type.
@@ -179,42 +179,42 @@ Acceptance:
 - [x] [self] → раскрывает, ← сворачивает; ← на задаче или свёрнутом проекте переходит к родителю.
 - [x] [self] ⌥→ / ⌥← и ⌥-клик по треугольнику действуют на всё поддерево. (the ⌥-click is a mouse down and up with Option sent to the triangle button itself; a synthetic click through NSApp is dropped as a first click in a background app)
 - [x] [unit] `isExpanded` сохраняется и восстанавливается после перезапуска.
-Status: done (double-click on a project also opens or closes it, as in Finder; «Входящие» remembers its triangle in UserDefaults. Unverified by hand: a real ⌥-click with the mouse)
+Status: done («Входящие» remembers its triangle in UserDefaults. Since S-015 a double-click on a project renames it, as the orchestrator asked; on «Входящие» it still opens or closes. Unverified by hand: a real ⌥-click with the mouse)
 
 ### S-015 Переименовать проект
 As the user, I select a project and press Return to rename it inline.
 Screens: panel-edit
 Depends: S-010
 Acceptance:
-- [self] Работает как S-005: Return сохраняет, Esc отменяет, закрытие панели сохраняет.
-- [unit] Пустое название не сохраняется.
-Status: todo
+- [x] [self] Работает как S-005: Return сохраняет, Esc отменяет, закрытие панели сохраняет.
+- [x] [unit] Пустое название не сохраняется.
+Status: done (also a double-click on the project and «Переименовать» in the row menu of tasks and projects, shown with Return; Return on an empty name keeps the field and says «Введите название проекта». No History event: History lines keep the old path as text. Unverified by hand: a real double-click with the mouse, the self-test sends a clickCount 2 mouse down to the outline)
 
 ### S-016 Удалить проект вместе с содержимым
 As the user, I select a project and press Command-Delete; the project, its subprojects and tasks go to History and can be restored.
 Depends: S-010, S-006
 Acceptance:
-- [unit] `deletedAt` ставится на проект, все подпроекты и все открытые задачи поддерева; на каждую задачу пишется TaskEvent `deleted`.
-- [self] ⌘Z возвращает всё поддерево на прежнее место.
-- [self] Нет диалога подтверждения.
-Status: todo
+- [x] [unit] `deletedAt` ставится на проект, все подпроекты и все открытые задачи поддерева; на каждую задачу пишется TaskEvent `deleted`.
+- [x] [self] ⌘Z возвращает всё поддерево на прежнее место.
+- [x] [self] Нет диалога подтверждения.
+Status: done (one undo step, «Отменить удаление проекта»; «Удалить» (⌘⌫) is in the row menu. Done tasks inside keep their `completed` line and are not deleted again; a task deleted earlier stays deleted after ⌘Z. Unverified by hand: VoiceOver «Проект удалён»)
 
 ### S-017 Сдвинуть задачу или проект по уровню клавишами
 As the user, I press Command-] to move the selected item into the item above it, and Command-[ to move it out to the parent's level.
 Depends: S-010
 Acceptance:
-- [unit] ⌘] на задаче под проектом переносит её в этот проект; на проекте делает его подпроектом проекта выше.
-- [unit] ⌘[ переносит элемент на уровень родителя сразу после родителя.
-- [unit] Проект нельзя перенести внутрь собственного потомка.
-Status: todo
+- [x] [unit] ⌘] на задаче под проектом переносит её в этот проект; на проекте делает его подпроектом проекта выше.
+- [x] [unit] ⌘[ переносит элемент на уровень родителя сразу после родителя.
+- [x] [unit] Проект нельзя перенести внутрь собственного потомка.
+Status: done (rules: ⌘] puts the row at the bottom of the project above it and opens that project; for a task that is the last subproject of its list, since subprojects always come first. ⌘[ puts a project right after its old parent; a task, which cannot sit between projects, goes to the top of the grandparent's tasks, or of «Входящие» from a top-level project. Nothing happens in «Входящие» or on the first project. Keys work by position, so ⌘] and ⌘[ also work in the Russian layout. Also in the «…» menu: «Переместить в проект выше», «Вынести из проекта». Self-test covers it with keys and undo)
 
 ### S-018 Изменить порядок клавишами
 As the user, I press Command-Up / Command-Down to move the selected task or project up or down among its siblings.
 Depends: S-010
 Acceptance:
-- [unit] `sortIndex` соседей меняется местами, порядок сохраняется после перезапуска.
-- [self] Выделение остаётся на перемещённом элементе.
-Status: todo
+- [x] [unit] `sortIndex` соседей меняется местами, порядок сохраняется после перезапуска.
+- [x] [self] Выделение остаётся на перемещённом элементе.
+Status: done (tasks move among tasks and projects among projects, so subprojects stay first; equal `sortIndex` values are numbered again so the move still happens. Also «Переместить вверх» and «Переместить вниз» in the «…» menu)
 
 ## M3 History
 Итог: всё выполненное и удалённое видно на странице «История», и его можно вернуть.

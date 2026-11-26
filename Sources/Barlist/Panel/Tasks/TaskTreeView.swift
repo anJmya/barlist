@@ -324,8 +324,8 @@ final class TreeOutlineCoordinator: NSObject, NSOutlineViewDataSource, NSOutline
     }
 
     @objc func doubleClicked(_ sender: NSOutlineView) {
-        guard let item = item(sender.item(atRow: sender.clickedRow)), case .task(let uid) = item else { return }
-        controller.beginRename(uid)
+        guard let item = item(sender.item(atRow: sender.clickedRow)), item != .inbox else { return }
+        controller.beginRename(item)
     }
 
     // MARK: Context menu (S-012)
@@ -338,18 +338,37 @@ final class TreeOutlineCoordinator: NSObject, NSOutlineViewDataSource, NSOutline
     }
 }
 
-/// The context menu of a row. A project offers «Новый подпроект»; other
-/// rows and the empty space under them «Новый проект». Both are ⇧⌘N for
-/// the selected row, and right-click selects the row first.
+/// The context menu of a row. A project offers «Новый подпроект»,
+/// «Переименовать» and «Удалить»; a task «Переименовать» and «Удалить»,
+/// then «Новый проект»; «Входящие» and the empty space under the rows
+/// «Новый проект». Right-click selects the row first, so the shortcuts
+/// shown (⇧⌘N, Return, ⌘⌫) are true for it.
 enum TreeMenu {
     static func make(for item: TreeItem?, controller: TaskListController) -> NSMenu {
         let menu = NSMenu(title: "Задачи")
         menu.autoenablesItems = false
-        if case .project(let uid) = item {
+        switch item {
+        case .project(let uid):
             menu.addItem(FooterMenu.item("Новый подпроект", key: "n", modifiers: [.command, .shift]) {
                 controller.newSubproject(in: uid)
             })
-        } else {
+            menu.addItem(FooterMenu.renameItem { controller.beginRename(.project(uid)) })
+            menu.addItem(.separator())
+            menu.addItem(FooterMenu.deleteItem {
+                controller.select(.project(uid))
+                controller.deleteSelected()
+            })
+        case .task(let uid):
+            menu.addItem(FooterMenu.renameItem { controller.beginRename(.task(uid)) })
+            menu.addItem(FooterMenu.deleteItem {
+                controller.select(.task(uid))
+                controller.deleteSelected()
+            })
+            menu.addItem(.separator())
+            menu.addItem(FooterMenu.item("Новый проект", key: "n", modifiers: [.command, .shift]) {
+                controller.newSubproject(in: nil)
+            })
+        case .inbox, nil:
             menu.addItem(FooterMenu.item("Новый проект", key: "n", modifiers: [.command, .shift]) {
                 controller.newSubproject(in: nil)
             })

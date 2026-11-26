@@ -38,6 +38,9 @@ final class BarlistPanel: NSPanel {
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
         animationBehavior = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? .none : .utilityWindow
         setAccessibilityLabel("Barlist")
+        // The panel never makes Barlist the active app, and AppKit shows
+        // tooltips only in the active app unless told otherwise.
+        allowsToolTipsWhenApplicationIsInactive = true
 
         let background = NSVisualEffectView()
         background.material = .popover

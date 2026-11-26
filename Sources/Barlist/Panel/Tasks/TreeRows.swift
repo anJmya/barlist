@@ -64,7 +64,8 @@ struct TreeRowContent: View {
                     onToggle: { controller.toggleComplete(uid) },
                     onRenameCommand: renameCommand,
                     onRenameEnd: { _ in controller.finishRename() },
-                    onRenameAppear: { field in controller.renameFieldAppeared(field) }
+                    onRenameAppear: { field in controller.renameFieldAppeared(field) },
+                    onTruncation: { controller.setTruncated(item, $0) }
                 )
             }
         case .inbox, .project:
@@ -78,7 +79,8 @@ struct TreeRowContent: View {
                 renameRequest: controller.renameRequest,
                 onRenameCommand: renameCommand,
                 onRenameEnd: { _ in controller.finishRename() },
-                onRenameAppear: { field in controller.renameFieldAppeared(field) }
+                onRenameAppear: { field in controller.renameFieldAppeared(field) },
+                onTruncation: { controller.setTruncated(item, $0) }
             )
         }
     }
@@ -92,11 +94,12 @@ struct TreeRowContent: View {
         return true
     }
 
-    /// A task opens for renaming; a project opens or closes, as a folder in Finder.
+    /// A task or project opens its title for renaming (S-005, S-015);
+    /// «Входящие», which has no name to change, opens or closes.
     private func doubleClicked() {
         switch item {
-        case .task(let uid): controller.beginRename(uid)
-        default: controller.setExpanded(item, !controller.isExpanded(item))
+        case .inbox: controller.setExpanded(item, !controller.isExpanded(item))
+        default: controller.beginRename(item)
         }
     }
 }
@@ -114,6 +117,7 @@ struct ContainerRow: View {
     var onRenameCommand: (TitleField.Command, NSTextField) -> Bool = { _, _ in false }
     var onRenameEnd: (NSTextField) -> Void = { _ in }
     var onRenameAppear: (NSTextField) -> Void = { _ in }
+    var onTruncation: (Bool) -> Void = { _ in }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -128,12 +132,9 @@ struct ContainerRow: View {
                                onCommand: onRenameCommand, onEndEditing: onRenameEnd, onAppear: onRenameAppear,
                                focusRequest: renameRequest)
                 } else {
-                    Text(title)
+                    RowTitle(title: title, onTruncation: onTruncation)
                         .fontWeight(isInbox ? .semibold : .regular)
                         .foregroundStyle(isSelected ? AnyShapeStyle(Palette.onAccent) : AnyShapeStyle(.primary))
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .help(title)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     if count > 0 {
                         Text(count, format: .number)

@@ -307,14 +307,16 @@ enum SelfTest {
         // S-008
         let menu = FooterMenu.make(for: tasks)
         let items = menu.items.filter { !$0.isSeparatorItem }
-        check("S-008 the menu has Новый проект, Отменить, Повторить, Настройки…, Завершить Barlist",
-              items.map(\.title) == ["Новый проект", tasks.undoManager.undoMenuItemTitle, tasks.undoManager.redoMenuItemTitle, "Настройки…", "Завершить Barlist"]
-              && items[1].title.hasPrefix("Отменить") && items[2].title.hasPrefix("Повторить"), "\(items.map(\.title))")
-        check("S-008 the menu shows ⇧⌘N, ⌘Z, ⇧⌘Z, ⌘, and ⌘Q",
-              items.map(\.keyEquivalent) == ["n", "z", "z", ",", "q"]
-              && items.map(\.keyEquivalentModifierMask) == [[.command, .shift], [.command], [.command, .shift], [.command], [.command]])
+        let rowItems = ["Переименовать", "Удалить"] + FooterMenu.moves.map(\.0)
+        check("S-008 the menu has Новый проект, the row's actions, Отменить, Повторить, Настройки…, Завершить Barlist",
+              items.map(\.title) == ["Новый проект"] + rowItems + [tasks.undoManager.undoMenuItemTitle, tasks.undoManager.redoMenuItemTitle, "Настройки…", "Завершить Barlist"]
+              && items[7].title.hasPrefix("Отменить") && items[8].title.hasPrefix("Повторить"), "\(items.map(\.title))")
+        check("S-008 the menu shows ⇧⌘N, Return, ⌘⌫, ⌘↑, ⌘↓, ⌘], ⌘[, ⌘Z, ⇧⌘Z, ⌘, and ⌘Q",
+              items.map(\.keyEquivalent) == ["n", "\r", "\u{8}"] + FooterMenu.moves.map(\.1) + ["z", "z", ",", "q"]
+              && items.map(\.keyEquivalentModifierMask) == [[.command, .shift], [], [.command], [.command], [.command], [.command], [.command],
+                                                            [.command], [.command, .shift], [.command], [.command]])
         check("S-008 Повторить is enabled exactly when there is something to redo",
-              items[1].isEnabled == tasks.undoManager.canUndo && items[2].isEnabled == tasks.undoManager.canRedo && items[2].isEnabled)
+              items[7].isEnabled == tasks.undoManager.canUndo && items[8].isEnabled == tasks.undoManager.canRedo && items[8].isEnabled)
         let menuButton = panel.contentView.flatMap { find(FooterMenuButton.MenuButton.self, in: $0) }
         check("S-008 the footer button is «Ещё действия», a menu button", menuButton?.accessibilityLabel() == "Ещё действия"
               && menuButton?.toolTip == "Ещё действия" && menuButton?.accessibilityRole() == .menuButton)
@@ -446,7 +448,7 @@ enum SelfTest {
         }
         let siteMenu = rowMenu(site)
         check("S-012 right-click on a project selects it and offers «Новый подпроект» (⇧⌘N)",
-              siteMenu?.items.map(\.title) == ["Новый подпроект"] && tasks.selection == site
+              siteMenu?.items.filter { !$0.isSeparatorItem }.map(\.title) == ["Новый подпроект", "Переименовать", "Удалить"] && tasks.selection == site
               && siteMenu?.items.first?.keyEquivalentModifierMask == [.command, .shift])
         if let menuItem = siteMenu?.items.first, let action = menuItem.action { NSApp.sendAction(action, to: menuItem.target, from: menuItem) }
         await waitForRenameField()
@@ -533,6 +535,268 @@ enum SelfTest {
         check("S-014 ⌥-click again closes it all", expanded(chain) == [false, false, false, false, false],
               "\(expanded(chain))")
 
+        await editChecks(delegate, work: work, chain: chain, outline: outline)
+        controller.close()
+    }
+
+    // MARK: S-015 to S-018, S-007 for them, tooltips
+
+    private static func editChecks(_ delegate: AppDelegate, work: TreeItem, chain: [TreeItem], outline: TreeOutlineView?) async {
+        let controller = delegate.panel!
+        let panel = controller.panel!
+        let tasks = delegate.tasks
+        let store = tasks.store
+        let button = delegate.statusItem.item.button
+        let workUID = work.uid
+        func open() async {
+            if panel.isVisible { controller.close() }
+            try? await Task.sleep(for: .seconds(0.4))
+            button?.performClick(nil)
+            try? await Task.sleep(for: .seconds(0.3))
+            _ = await waitForKey(panel)
+        }
+        func fieldEditorOwner() -> NSTextField? { (panel.firstResponder as? NSTextView)?.delegate as? NSTextField }
+        func waitForRenameField() async {
+            await waitUntil { tasks.renameField != nil && fieldEditorOwner() === tasks.renameField }
+        }
+        func outlineRows() -> [TreeItem] {
+            guard let outline else { return [] }
+            return (0..<outline.numberOfRows).compactMap { (outline.item(atRow: $0) as? TreeNode)?.item }
+        }
+        func synced() async { await waitUntil { outlineRows() == tasks.visible } }
+        func selectedInOutline(_ item: TreeItem) -> Bool {
+            guard let outline else { return false }
+            return outline.selectedRow >= 0 && (outline.item(atRow: outline.selectedRow) as? TreeNode)?.item == item
+        }
+        func rowMenu(_ item: TreeItem) -> NSMenu? {
+            guard let outline, let row = outlineRows().firstIndex(of: item) else { return nil }
+            return outline.menuProvider?(row)
+        }
+        func run(_ item: NSMenuItem?) {
+            if let item, let action = item.action { NSApp.sendAction(action, to: item.target, from: item) }
+        }
+        func events(_ kind: TaskEventKind, _ uid: UUID?) -> Int {
+            ((try? store.context.fetch(FetchDescriptor<TaskEvent>())) ?? []).filter { $0.kind == kind && $0.taskUID == uid }.count
+        }
+        var workProject: Project? { store.project(workUID) }
+        var undoTitle: String { tasks.undoManager.undoMenuItemTitle }
+
+        // S-015
+        await open()
+        tasks.select(work)
+        press(.return, in: panel)
+        await waitForRenameField()
+        let editor = tasks.renameField?.currentEditor()
+        check("S-015 Return on a project opens its name in a field with the text selected",
+              tasks.editing == work && tasks.renameField?.accessibilityLabel() == "Название проекта"
+              && editor?.selectedRange == NSRange(location: 0, length: "Работа".utf16.count))
+        typeText("Офис", into: panel)
+        press(.return, in: panel)
+        check("S-015 Return saves the new name and keeps the project selected",
+              workProject?.title == "Офис" && tasks.editing == nil && tasks.selection == work && undoTitle == "Отменить переименование")
+        press(.return, in: panel)
+        await waitForRenameField()
+        typeText("Мусор", into: panel)
+        press(.escape, in: panel)
+        check("S-015 Esc puts the old name back", workProject?.title == "Офис" && tasks.editing == nil && panel.isVisible)
+        press(.return, in: panel)
+        await waitForRenameField()
+        press(.delete, in: panel)
+        press(.return, in: panel)
+        check("S-015 Return on an empty name keeps the field open and says so",
+              tasks.editing == work && tasks.renameIsEmpty && workProject?.title == "Офис")
+        press(.escape, in: panel)
+        sendKeyEquivalent("z", in: panel)
+        check("S-007 ⌘Z undoes the project rename", workProject?.title == "Работа" && tasks.selection == work)
+        sendKeyEquivalent("z", shift: true, in: panel)
+        check("S-007 ⇧⌘Z redoes the project rename", workProject?.title == "Офис")
+        press(.return, in: panel)
+        await waitForRenameField()
+        typeText("Работа", into: panel)
+        button?.performClick(nil)  // the icon closes the panel mid-edit
+        try? await Task.sleep(for: .seconds(0.3))
+        check("S-015 closing the panel while renaming a project saves the name",
+              !panel.isVisible && workProject?.title == "Работа" && tasks.editing == nil)
+
+        // S-015: the row menu has «Переименовать» for projects and tasks.
+        await open()
+        tasks.setExpanded(work, true)
+        tasks.select(work)
+        await synced()
+        let projectMenu = rowMenu(work)
+        let rename = projectMenu?.items.first { $0.title == "Переименовать" }
+        let delete = projectMenu?.items.first { $0.title == "Удалить" }
+        check("S-015 S-016 a project's row menu: Новый подпроект, Переименовать (Return), Удалить (⌘⌫)",
+              projectMenu?.items.filter { !$0.isSeparatorItem }.map(\.title) == ["Новый подпроект", "Переименовать", "Удалить"]
+              && rename?.keyEquivalent == "\r" && rename?.keyEquivalentModifierMask == []
+              && delete?.keyEquivalent == "\u{8}" && delete?.keyEquivalentModifierMask == [.command])
+        run(rename)
+        await waitForRenameField()
+        check("S-015 «Переименовать» in the row menu opens the project's name", tasks.editing == work)
+        press(.escape, in: panel)
+        // A double-click, sent to the outline as a mouse down and up with clickCount 2.
+        if let outline, let row = outlineRows().firstIndex(of: work) {
+            let rect = outline.rect(ofRow: row)
+            let point = outline.convert(NSPoint(x: rect.midX, y: rect.midY), to: nil)
+            func event(_ type: NSEvent.EventType) -> NSEvent? {
+                NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                   windowNumber: panel.windowNumber, context: nil, eventNumber: 0, clickCount: 2, pressure: 1)
+            }
+            if let down = event(.leftMouseDown), let up = event(.leftMouseUp) {
+                NSApp.postEvent(up, atStart: false)
+                outline.mouseDown(with: down)
+            }
+        }
+        await waitForRenameField()
+        check("S-015 a double-click on a project opens its name", tasks.editing == work && fieldEditorOwner() === tasks.renameField)
+        press(.escape, in: panel)
+        tasks.focusNewTask()
+        tasks.select(work)
+        tasks.focusAddField()
+        typeText("Задача А", into: panel)
+        press(.return, in: panel)
+        typeText("Задача Б", into: panel)
+        press(.return, in: panel)
+        let inWork = store.openTasks(in: workProject).map(\.uid)
+        guard inWork.count == 2 else {
+            check("S-017 setup: two tasks in Работа", false, "\(inWork.count)")
+            return
+        }
+        let (b, a) = (TreeItem.task(inWork[0]), TreeItem.task(inWork[1]))
+        tasks.select(b)
+        await synced()
+        let taskMenu = rowMenu(b)
+        check("S-015 a task's row menu: Переименовать, Удалить, Новый проект",
+              taskMenu?.items.filter { !$0.isSeparatorItem }.map(\.title) == ["Переименовать", "Удалить", "Новый проект"])
+        run(taskMenu?.items.first)
+        await waitForRenameField()
+        check("S-015 «Переименовать» in a task's row menu opens its title", tasks.editing == b)
+        press(.escape, in: panel)
+
+        // S-018
+        func order() -> [TreeItem] { tasks.tree.children(of: work) }
+        let site = chain[1]
+        tasks.select(b)
+        check("S-018 setup: Сайт, then Задача Б, Задача А", order() == [site, b, a], "\(order())")
+        press(.down, command: true, in: panel)
+        await synced()
+        check("S-018 ⌘↓ moves the task below its neighbor; selection follows",
+              order() == [site, a, b] && tasks.selection == b && selectedInOutline(b) && undoTitle == "Отменить перемещение")
+        sendKeyEquivalent("z", in: panel)
+        await synced()
+        check("S-007 ⌘Z undoes the move, the row selected", order() == [site, b, a] && tasks.selection == b)
+        sendKeyEquivalent("z", shift: true, in: panel)
+        check("S-007 ⇧⌘Z redoes the move", order() == [site, a, b])
+        press(.up, command: true, in: panel)
+        await synced()
+        check("S-018 ⌘↑ moves it back up; selection follows", order() == [site, b, a] && tasks.selection == b && selectedInOutline(b))
+        press(.up, command: true, in: panel)
+        check("S-018 ⌘↑ never takes a task above the subprojects", order() == [site, b, a] && tasks.selection == b)
+        let saved = (try? BarlistSchema.container(url: Store.url)).map { container in
+            Ordering.sorted(((try? container.mainContext.fetch(FetchDescriptor<TaskItem>())) ?? []).filter { $0.project?.uid == workUID && $0.isOpen }).map(\.uid)
+        }
+        check("S-018 the order is saved to the store", saved == [inWork[0], inWork[1]], "\(saved ?? [])")
+
+        // S-017
+        let siteUID = site.uid
+        tasks.setExpanded(site, false)
+        press(.rightBracket, command: true, in: panel)
+        await synced()
+        check("S-017 ⌘] moves the task into the project above it, which opens; selection follows",
+              store.task(inWork[0])?.project?.uid == siteUID && tasks.isExpanded(site) && tasks.selection == b
+              && tasks.visible.contains(b) && selectedInOutline(b) && tasks.tree.children(of: site).last == b)
+        sendKeyEquivalent("z", in: panel)
+        check("S-007 ⌘Z undoes ⌘]", store.task(inWork[0])?.project?.uid == workUID && tasks.selection == b)
+        sendKeyEquivalent("z", shift: true, in: panel)
+        check("S-007 ⇧⌘Z redoes ⌘]", store.task(inWork[0])?.project?.uid == siteUID)
+        press(.leftBracket, command: true, in: panel)
+        await synced()
+        check("S-017 ⌘[ takes the task out to Работа, first after the subprojects",
+              store.task(inWork[0])?.project?.uid == workUID && order() == [site, b, a] && selectedInOutline(b))
+        tasks.setExpanded(.inbox, false)
+        press(.leftBracket, command: true, in: panel)
+        await synced()
+        check("S-017 ⌘[ on a task in a top-level project puts it at the top of «Входящие», on screen",
+              store.task(inWork[0])?.project == nil && tasks.tree.children(of: .inbox).first == b && tasks.isExpanded(.inbox)
+              && tasks.visible.contains(b) && selectedInOutline(b))
+        press(.leftBracket, command: true, in: panel)
+        press(.rightBracket, command: true, in: panel)
+        check("S-017 ⌘[ and ⌘] in «Входящие» do nothing", store.task(inWork[0])?.project == nil && tasks.selection == b)
+
+        // S-017 for projects: Дом on top, Работа goes into it and back out.
+        tasks.focusNewTask()
+        let home = store.beginNewProject(in: nil)
+        store.finishNewProject(home.uid, title: "Дом")
+        let homeItem = TreeItem.project(home.uid)
+        tasks.select(work)
+        await synced()
+        press(.rightBracket, command: true, in: panel)
+        await synced()
+        check("S-017 ⌘] on a project makes it a subproject of the project above; selection follows",
+              workProject?.parent?.uid == home.uid && tasks.isExpanded(homeItem) && tasks.selection == work && selectedInOutline(work))
+        press(.rightBracket, command: true, in: panel)
+        check("S-017 ⌘] on the first project inside does nothing", workProject?.parent?.uid == home.uid)
+        press(.leftBracket, command: true, in: panel)
+        await synced()
+        check("S-017 ⌘[ takes the project out, right after its old parent",
+              workProject?.parent == nil && tasks.tree.children(of: nil) == [.inbox, homeItem, work] && selectedInOutline(work))
+        let siteProject = store.project(siteUID)
+        check("S-017 a project never moves into its own descendant", !store.move(work, into: chain[2].uid, at: 0)
+              && siteProject?.parent?.uid == workUID)
+
+        // S-016
+        tasks.setExpanded(work, true, subtree: true)
+        tasks.select(work)
+        await synced()
+        func subtreeProjects() -> [Project] {
+            ((try? store.context.fetch(FetchDescriptor<Project>())) ?? []).filter { project in
+                var node: Project? = project
+                while let current = node { if current.uid == workUID { return true }; node = current.parent }
+                return false
+            }
+        }
+        let projects = subtreeProjects()
+        let openInside = ((try? store.context.fetch(FetchDescriptor<TaskItem>())) ?? []).filter { task in
+            task.isOpen && projects.contains { $0.uid == task.project?.uid }
+        }.map(\.uid)
+        let visibleBefore = tasks.visible
+        let windowsBefore = NSApp.windows.filter(\.isVisible).count
+        press(.delete, command: true, in: panel)
+        try? await Task.sleep(for: .seconds(0.3))
+        check("S-016 ⌘⌫ on a project deletes it, its subprojects and its open tasks softly, a deleted event per task",
+              projects.count == 5 && !openInside.isEmpty && projects.allSatisfy { $0.deletedAt != nil }
+              && openInside.allSatisfy { store.task($0)?.deletedAt != nil && events(.deleted, $0) == 1 }
+              && !tasks.tree.contains(work), "\(projects.count) projects, \(openInside.count) tasks")
+        check("S-016 no confirmation dialog", panel.attachedSheet == nil && NSApp.modalWindow == nil
+              && NSApp.windows.filter(\.isVisible).count == windowsBefore && panel.isKeyWindow)
+        check("S-016 the neighbor is selected", tasks.selection != nil && tasks.selection != work)
+        check("S-007 the menu says «Отменить удаление проекта»", undoTitle == "Отменить удаление проекта")
+        sendKeyEquivalent("z", in: panel)
+        await synced()
+        check("S-016 ⌘Z brings the whole subtree back in place", projects.allSatisfy { $0.deletedAt == nil }
+              && openInside.allSatisfy { store.task($0)?.deletedAt == nil && events(.deleted, $0) == 0 }
+              && tasks.visible == visibleBefore && tasks.selection == work)
+        sendKeyEquivalent("z", shift: true, in: panel)
+        check("S-007 ⇧⌘Z deletes the project again", projects.allSatisfy { $0.deletedAt != nil })
+        sendKeyEquivalent("z", in: panel)
+        await synced()
+
+        // S-016 from the row menu.
+        run(rowMenu(homeItem)?.items.first { $0.title == "Удалить" })
+        check("S-016 «Удалить» in the row menu deletes the project", home.deletedAt != nil && !tasks.tree.contains(homeItem))
+        sendKeyEquivalent("z", in: panel)
+
+        // Tooltips on cut titles.
+        let long = "Проверить контраст иконок на тёмном фоне в режиме повышенной контрастности"
+        let deep = store.add(long, to: store.project(chain[4].uid))
+        let short = store.add("Кнопка", to: store.project(chain[4].uid))
+        if let deep { tasks.select(task: deep.uid) }
+        await synced()
+        try? await Task.sleep(for: .seconds(0.5))
+        check("Tooltips: a title cut at level 5 shows the whole title on hover; a short one has none",
+              panel.allowsToolTipsWhenApplicationIsInactive && deep.map { tasks.truncated.contains(.task($0.uid)) } == true
+              && short.map { !tasks.truncated.contains(.task($0.uid)) } == true,
+              "truncated \(tasks.truncated)")
         controller.close()
     }
 
@@ -574,7 +838,7 @@ enum SelfTest {
     // MARK: Keys
 
     enum Key {
-        case `return`, escape, down, up, space, delete, left, right, tab
+        case `return`, escape, down, up, space, delete, left, right, tab, leftBracket, rightBracket
 
         var code: UInt16 {
             switch self {
@@ -587,6 +851,8 @@ enum SelfTest {
             case .left: 123
             case .right: 124
             case .tab: 48
+            case .leftBracket: 33
+            case .rightBracket: 30
             }
         }
 
@@ -601,6 +867,8 @@ enum SelfTest {
             case .left: String(UnicodeScalar(NSLeftArrowFunctionKey)!)
             case .right: String(UnicodeScalar(NSRightArrowFunctionKey)!)
             case .tab: "\t"
+            case .leftBracket: "["
+            case .rightBracket: "]"
             }
         }
     }

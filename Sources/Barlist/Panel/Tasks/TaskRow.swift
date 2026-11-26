@@ -21,6 +21,7 @@ struct TaskRow: View {
     var onRenameCommand: (TitleField.Command, NSTextField) -> Bool = { _, _ in false }
     var onRenameEnd: (NSTextField) -> Void = { _ in }
     var onRenameAppear: (NSTextField) -> Void = { _ in }
+    var onTruncation: (Bool) -> Void = { _ in }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -31,12 +32,9 @@ struct TaskRow: View {
                                onCommand: onRenameCommand, onEndEditing: onRenameEnd, onAppear: onRenameAppear,
                                focusRequest: renameRequest)
                 } else {
-                    Text(title)
+                    RowTitle(title: title, onTruncation: onTruncation)
                         .strikethrough(isDone)
                         .foregroundStyle(titleStyle)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .help(title)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
@@ -56,6 +54,34 @@ struct TaskRow: View {
     private var titleStyle: AnyShapeStyle {
         if isSelected && !isEditing { return AnyShapeStyle(Palette.onAccent) }
         return isDone ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary)
+    }
+}
+
+/// A row's title on one line, cut in the middle when long. When it is cut,
+/// hovering shows the whole title (and only then, as in Finder).
+struct RowTitle: View {
+    let title: String
+    var onTruncation: (Bool) -> Void = { _ in }
+    @State private var shownWidth: CGFloat = 0
+    @State private var fullWidth: CGFloat = 0
+
+    private var isTruncated: Bool { fullWidth > shownWidth + 0.5 }
+
+    var body: some View {
+        Text(title)
+            .lineLimit(1)
+            .truncationMode(.middle)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { shownWidth = $0 }
+            .background {
+                // The width the whole title wants, with the same font.
+                Text(title)
+                    .lineLimit(1)
+                    .fixedSize()
+                    .hidden()
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { fullWidth = $0 }
+            }
+            .help(isTruncated ? title : "")
+            .onChange(of: isTruncated, initial: true) { onTruncation(isTruncated) }
     }
 }
 

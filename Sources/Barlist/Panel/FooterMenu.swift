@@ -1,4 +1,5 @@
 import AppKit
+import BarlistKit
 import SwiftUI
 
 /// The "…" menu in the panel's footer (S-008, S-011): every panel action that has
@@ -14,6 +15,14 @@ enum FooterMenu {
         let undo = controller.undoManager
         menu.addItem(item("Новый проект", key: "n", modifiers: [.command, .shift]) { controller.newProjectCommand() })
         menu.addItem(.separator())
+        // The selected row (S-005, S-006, S-015 to S-018).
+        let hasRow = controller.canDeleteSelected
+        menu.addItem(renameItem(enabled: hasRow) { controller.beginRename() })
+        menu.addItem(deleteItem(enabled: hasRow) { controller.deleteSelected() })
+        for (title, key, direction) in moves {
+            menu.addItem(item(title, key: key, enabled: controller.canMoveSelected(direction)) { controller.moveSelected(direction) })
+        }
+        menu.addItem(.separator())
         menu.addItem(item(undo.undoMenuItemTitle, key: "z", enabled: undo.canUndo) { controller.undo() })
         menu.addItem(item(undo.redoMenuItemTitle, key: "z", modifiers: [.command, .shift], enabled: undo.canRedo) { controller.redo() })
         menu.addItem(.separator())
@@ -21,6 +30,24 @@ enum FooterMenu {
         menu.addItem(.separator())
         menu.addItem(item("Завершить Barlist", key: "q") { controller.quit() })
         return menu
+    }
+
+    /// The move commands, with the keys `TaskListController.handleListKey` reads.
+    static let moves: [(String, String, TaskStore.MoveDirection)] = [
+        ("Переместить вверх", String(UnicodeScalar(NSUpArrowFunctionKey)!), .up),
+        ("Переместить вниз", String(UnicodeScalar(NSDownArrowFunctionKey)!), .down),
+        ("Переместить в проект выше", "]", .intoProjectAbove),
+        ("Вынести из проекта", "[", .outOfProject),
+    ]
+
+    /// «Переименовать», shown with Return (it is a list key, not a menu shortcut).
+    static func renameItem(enabled: Bool = true, action: @escaping () -> Void) -> NSMenuItem {
+        item("Переименовать", key: "\r", modifiers: [], enabled: enabled, action: action)
+    }
+
+    /// «Удалить», shown with ⌘⌫.
+    static func deleteItem(enabled: Bool = true, action: @escaping () -> Void) -> NSMenuItem {
+        item("Удалить", key: "\u{8}", enabled: enabled, action: action)
     }
 
     static func item(_ title: String, key: String, modifiers: NSEvent.ModifierFlags = .command,
