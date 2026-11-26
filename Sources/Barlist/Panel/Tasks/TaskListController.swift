@@ -487,6 +487,35 @@ final class TaskListController {
 
     var canRestoreSelected: Bool { page == .history && history.selectedEntry != nil }
 
+    // MARK: S-024 Clear History
+
+    /// The open «Очистить Историю?» dialog, for the self-test.
+    @ObservationIgnored private(set) var clearDialog: ClearHistoryDialog?
+
+    var canClearHistory: Bool {
+        let counts = store.clearHistoryCounts()
+        return counts.deleted + counts.completed > 0
+    }
+
+    /// «Очистить Историю…»: asks first, in a sheet on the panel.
+    func confirmClearHistory() {
+        let counts = store.clearHistoryCounts()
+        guard counts.deleted + counts.completed > 0, clearDialog == nil,
+              let panel = history.searchField?.window ?? NSApp.windows.first(where: { $0 is BarlistPanel }) else { return }
+        let dialog = ClearHistoryDialog(deleted: counts.deleted, completed: counts.completed)
+        clearDialog = dialog
+        dialog.alert.beginSheetModal(for: panel) { [weak self] response in
+            guard let self else { return }
+            self.clearDialog = nil
+            if response == .alertFirstButtonReturn {
+                self.store.clearHistory(includingCompleted: dialog.includesCompleted)
+                self.announce("История очищена")
+            }
+            panel.makeKey()
+            self.history.focusSearch()
+        }
+    }
+
     // MARK: S-020 Pages
 
     /// «Задачи / История», ⌘1 and ⌘2.
@@ -579,7 +608,7 @@ final class TaskListController {
         openSettings?()
     }
 
-    private func announce(_ text: String) {
+    func announce(_ text: String) {
         guard let element = window ?? NSApp.windows.first else { return }
         NSAccessibility.post(element: element, notification: .announcementRequested,
                              userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.high.rawValue])

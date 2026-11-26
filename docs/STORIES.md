@@ -1,7 +1,7 @@
 # Barlist stories
 
 Источник: [BRIEF.md](BRIEF.md), [research/menubar-todo.md](research/menubar-todo.md). Приложения-образца нет. Колонка `Screens:` называет страницы snapshot-режима:
-`panel-tasks`, `panel-tasks-empty`, `panel-tasks-deep` (дерево 5 уровней), `panel-edit`, `panel-edit-project` (новый подпроект с полем названия), `panel-footer-menu` (меню «…» открыто), `panel-history`, `panel-history-search`, `panel-menu` (контекстное меню), `settings`.
+`panel-tasks`, `panel-tasks-empty`, `panel-tasks-deep` (дерево 5 уровней), `panel-edit`, `panel-edit-project` (новый подпроект с полем названия), `panel-footer-menu` (меню «…» открыто), `panel-history`, `panel-history-search`, `panel-history-clear` (диалог «Очистить Историю?»), `panel-menu` (контекстное меню), `settings`.
 
 Метки проверки: `[snap]` снимок, `[unit]` юнит-тест, `[self]` self-test, `[manual]` человек должен попробовать сам.
 
@@ -284,11 +284,18 @@ Status: done (every word of the query must match, in any order; the search works
 
 ### S-024 Очистить Историю навсегда
 As the user, I choose "Clear History…" in the footer menu on the History page and confirm; deleted tasks are erased for good.
+Screens: panel-history-clear
 Depends: S-020
 Acceptance:
-- [self] Диалог подтверждения называет число записей и говорит, что это нельзя отменить (это единственное необратимое действие).
-- [unit] Удаляются записи с `deletedAt` и их события; выполненные остаются, если не выбран пункт «и выполненные».
-Status: todo
+- [x] [self] Диалог подтверждения называет число записей и говорит, что это нельзя отменить (это единственное необратимое действие). (panel-history-clear; the self-test opens the real sheet, ticks «И выполненные», cancels, then clears)
+- [x] [unit] Удаляются записи с `deletedAt` и их события; выполненные остаются, если не выбран пункт «и выполненные».
+UX:
+- Flow: страница «История» -> меню «…» -> «Очистить Историю…» -> диалог на панели: «Очистить Историю?», сколько задач будет стёрто и «Это нельзя отменить.», флажок «И выполненные (N)» меняет число -> «Очистить» стирает, «Отменить» или Esc закрывают диалог без изменений -> список пустеет или остаются выполненные; ⌘Z после этого ничего не возвращает
+- Surface: диалог подтверждения на панели (sheet) — единственное необратимое действие в приложении (строка «редкое действие, которое стирает данные навсегда»)
+- States: нечего стирать: пункт меню недоступен; удалённых нет, но есть выполненные: «Очистить» недоступна, пока не отмечен флажок; выполненная задача в стёртом проекте остаётся и при восстановлении попадает во «Входящие»
+- Words: пункт «Очистить Историю…»; заголовок «Очистить Историю?»; текст «3 задачи будут стёрты навсегда. Это нельзя отменить.» (1 задача будет стёрта, 5 задач будут стёрты); флажок «И выполненные (5)»; кнопки «Очистить» и «Отменить»; VoiceOver после очистки «История очищена»
+- Access: Esc отменяет; у «Очистить» нет Return по умолчанию, чтобы необратимое действие не случилось от лишнего нажатия; кнопка «Очистить» помечена как разрушительная (красная)
+Status: done (deleted projects are erased too; a done task left in one moves to «Входящие» first, so the cascade cannot take it. Clearing empties the undo stack, since no step in it could bring the erased tasks back. The panel stays open under the sheet: `BarlistPanel.resignKey` ignores the key change while a sheet is attached. «Очистить Историю…» has no shortcut on purpose. Unverified by hand: real clicks in the sheet, Esc on the sheet from the keyboard, VoiceOver «История очищена»)
 
 ## M4 Speed
 Итог: всё делается с клавиатуры, а панель открывается хоткеем из любого приложения.

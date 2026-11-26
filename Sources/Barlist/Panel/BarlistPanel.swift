@@ -82,6 +82,8 @@ final class BarlistPanel: NSPanel {
 
     override func resignKey() {
         super.resignKey()
+        // A sheet on the panel («Очистить Историю?», S-024) takes key status; the panel stays.
+        if attachedSheet != nil { return }
         let key = NSApp.keyWindow.map { "\(type(of: $0))" } ?? NSWorkspace.shared.frontmostApplication?.localizedName ?? "-"
         dismiss(reason: "lost key status to \(key)")
     }

@@ -330,3 +330,74 @@ struct HistorySearchTests {
         #expect(f.store.history(.all, matching: "отпуск").isEmpty)
     }
 }
+
+@MainActor
+@Suite("S-024 Clear History")
+struct ClearHistoryTests {
+    @Test("Erases deleted tasks and their events; done ones stay")
+    func deletedOnly() throws {
+        let f = try HistoryFixture()
+        let done = try f.add("Сделано")
+        let gone = try f.add("Удалено")
+        let open = try f.add("Открытая")
+        f.complete(done)
+        f.complete(gone)
+        f.delete(gone)
+        #expect(f.store.clearHistoryCounts() == (deleted: 1, completed: 1))
+        let goneUID = gone.uid
+        #expect(f.store.clearHistory(includingCompleted: false) == 1)
+        #expect(f.store.task(goneUID) == nil)
+        let events = try f.context.fetch(FetchDescriptor<TaskEvent>())
+        #expect(!events.contains { $0.taskUID == goneUID })
+        #expect(events.contains { $0.taskUID == done.uid && $0.kind == .completed })
+        #expect(f.titles == ["Сделано"])
+        #expect(f.store.openTasks().map(\.uid) == [open.uid])
+        #expect(f.store.clearHistoryCounts() == (deleted: 0, completed: 1))
+    }
+
+    @Test("«и выполненные» erases done tasks too")
+    func withCompleted() throws {
+        let f = try HistoryFixture()
+        let done = try f.add("Сделано")
+        let gone = try f.add("Удалено")
+        try f.add("Открытая")
+        f.complete(done)
+        f.delete(gone)
+        #expect(f.store.clearHistory(includingCompleted: true) == 2)
+        #expect(f.titles.isEmpty)
+        #expect(try f.context.fetch(FetchDescriptor<TaskItem>()).map(\.title) == ["Открытая"])
+        #expect(try f.context.fetch(FetchDescriptor<TaskEvent>()).allSatisfy { $0.taskTitle == "Открытая" })
+    }
+
+    @Test("Deleted projects go; a done task inside stays, in «Входящие», and restores there")
+    func deletedProjects() throws {
+        let f = try HistoryFixture()
+        let work = f.project("Работа")
+        let site = f.project("Сайт", in: work)
+        let keep = f.project("Дом")
+        let done = try f.add("Сдать макет", to: site)
+        try f.add("Обновить главную", to: site)
+        try f.add("Плитка", to: keep)
+        f.complete(done)
+        f.clock.advance(60)
+        f.store.deleteProject(work.uid)
+        f.store.clearHistory(includingCompleted: false)
+        let projects = try f.context.fetch(FetchDescriptor<Project>())
+        #expect(projects.map(\.title) == ["Дом"])
+        #expect(done.project == nil && done.completedAt != nil)
+        #expect(f.store.history().first?.projectPath == "Работа / Сайт")
+        #expect(try f.context.fetch(FetchDescriptor<TaskItem>()).count == 2)
+        #expect(f.store.restore(done.uid))
+        #expect(f.store.openTasks().map(\.uid) == [done.uid])
+    }
+
+    @Test("It cannot be undone: the undo stack is emptied")
+    func notUndoable() throws {
+        let f = try HistoryFixture()
+        let gone = try f.add("Удалено")
+        f.delete(gone)
+        #expect(f.store.undoManager.canUndo)
+        f.store.clearHistory(includingCompleted: false)
+        #expect(!f.store.undoManager.canUndo && !f.store.undoManager.canRedo)
+    }
+}

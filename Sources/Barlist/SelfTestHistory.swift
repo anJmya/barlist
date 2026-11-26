@@ -262,6 +262,83 @@ extension SelfTest {
         commandKey("1", code: 18, in: panel)
         tasks.addField?.stringValue = ""
         controller.close()
+        await clearChecks(delegate)
+    }
+
+    // MARK: S-024
+
+    private static func clearChecks(_ delegate: AppDelegate) async {
+        let controller = delegate.panel!
+        let panel = controller.panel!
+        let tasks = delegate.tasks
+        let history = tasks.history
+        let store = tasks.store
+        func open() async {
+            if panel.isVisible { controller.close() }
+            try? await Task.sleep(for: .seconds(0.4))
+            delegate.statusItem.item.button?.performClick(nil)
+            try? await Task.sleep(for: .seconds(0.3))
+            _ = await waitForKey(panel)
+        }
+        func clearItem() -> NSMenuItem? { FooterMenu.make(for: tasks).items.first { $0.title == "Очистить Историю…" } }
+        func run(_ item: NSMenuItem?) {
+            if let item, let action = item.action { NSApp.sendAction(action, to: item.target, from: item) }
+        }
+        func allTasks() -> [TaskItem] { (try? store.context.fetch(FetchDescriptor<TaskItem>())) ?? [] }
+        func events(of uids: Set<UUID>) -> Int {
+            ((try? store.context.fetch(FetchDescriptor<TaskEvent>())) ?? []).filter { $0.taskUID.map(uids.contains) == true }.count
+        }
+
+        await open()
+        check("S-024 «Очистить Историю…» is not in the «…» menu on «Задачи»", clearItem() == nil)
+        commandKey("2", code: 19, in: panel)
+        await waitUntil { tasks.page == .history }
+        let counts = store.clearHistoryCounts()
+        let deletedUIDs = Set(allTasks().filter { $0.deletedAt != nil }.map(\.uid))
+        let doneUIDs = Set(allTasks().filter { $0.deletedAt == nil && $0.completedAt != nil }.map(\.uid))
+        check("S-024 «Очистить Историю…» is in the «…» menu on History, with no shortcut",
+              clearItem()?.isEnabled == true && clearItem()?.keyEquivalent == "" && counts.deleted > 1 && counts.completed > 1,
+              "\(counts)")
+        run(clearItem())
+        await waitUntil { panel.attachedSheet != nil }
+        let dialog = tasks.clearDialog
+        check("S-024 a confirmation dialog opens on the panel, which stays open", panel.attachedSheet != nil && panel.isVisible
+              && dialog != nil, "sheet \(panel.attachedSheet != nil) visible \(panel.isVisible) closed by \(panel.lastDismissReason)")
+        check("S-024 it names the count and says it cannot be undone",
+              dialog?.alert.messageText == "Очистить Историю?"
+              && dialog?.alert.informativeText == "\(ClearHistoryDialog.erased(counts.deleted)). Это нельзя отменить."
+              && dialog?.alert.informativeText.contains("\(counts.deleted) задач") == true,
+              dialog?.alert.informativeText ?? "-")
+        check("S-024 «Очистить» is destructive and has no Return; «Отменить» has Esc",
+              dialog?.clearButton.title == "Очистить" && dialog?.clearButton.hasDestructiveAction == true
+              && dialog?.clearButton.keyEquivalent == "" && dialog?.cancelButton.title == "Отменить"
+              && dialog?.cancelButton.keyEquivalent == "\u{1b}")
+        dialog?.alert.suppressionButton?.performClick(nil)
+        check("S-024 «И выполненные (N)» adds the done tasks to the count",
+              dialog?.alert.suppressionButton?.title == "И выполненные (\(counts.completed))"
+              && dialog?.alert.informativeText == "\(ClearHistoryDialog.erased(counts.deleted + counts.completed)). Это нельзя отменить.")
+        dialog?.alert.suppressionButton?.performClick(nil)
+        dialog?.cancelButton.performClick(nil)
+        await waitUntil { panel.attachedSheet == nil }
+        check("S-024 «Отменить» closes the dialog and erases nothing", panel.attachedSheet == nil && panel.isVisible
+              && store.clearHistoryCounts() == counts && tasks.clearDialog == nil)
+        check("S-024 plural forms: 1 задача, 3 задачи, 5 задач, 21 задача, 12 задач",
+              [1, 3, 5, 21, 12].map(ClearHistoryDialog.erased) == ["1 задача будет стёрта навсегда", "3 задачи будут стёрты навсегда",
+                                                                    "5 задач будут стёрты навсегда", "21 задача будет стёрта навсегда",
+                                                                    "12 задач будут стёрты навсегда"])
+
+        run(clearItem())
+        await waitUntil { panel.attachedSheet != nil }
+        tasks.clearDialog?.clearButton.performClick(nil)
+        await waitUntil { panel.attachedSheet == nil }
+        check("S-024 «Очистить» erases deleted tasks and their events; done ones stay",
+              store.clearHistoryCounts() == (deleted: 0, completed: counts.completed)
+              && deletedUIDs.allSatisfy { store.task($0) == nil } && events(of: deletedUIDs) == 0
+              && doneUIDs.allSatisfy { store.task($0) != nil } && !history.rows.isEmpty && history.rows.allSatisfy { $0.kind == .completed })
+        check("S-024 it cannot be undone", !tasks.undoManager.canUndo && !tasks.undoManager.canRedo)
+        check("S-024 the panel stays open, on History", panel.isVisible && tasks.page == .history,
+              "closed by \(panel.lastDismissReason)")
+        controller.close()
     }
 
     static func allViews<T: NSView>(_ type: T.Type, in view: NSView) -> [T] {

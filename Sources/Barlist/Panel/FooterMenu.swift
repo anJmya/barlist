@@ -43,6 +43,9 @@ enum FooterMenu {
         menu.addItem(item(undo.undoMenuItemTitle, key: "z", enabled: undo.canUndo) { controller.undo() })
         menu.addItem(item(undo.redoMenuItemTitle, key: "z", modifiers: [.command, .shift], enabled: undo.canRedo) { controller.redo() })
         menu.addItem(.separator())
+        // S-024: no shortcut on purpose; it erases for good and asks first.
+        menu.addItem(item("Очистить Историю…", key: "", enabled: controller.canClearHistory) { controller.confirmClearHistory() })
+        menu.addItem(.separator())
         menu.addItem(item("Настройки…", key: ",", enabled: controller.openSettings != nil) { controller.showSettings() })
         menu.addItem(.separator())
         menu.addItem(item("Завершить Barlist", key: "q") { controller.quit() })

@@ -104,6 +104,7 @@ enum Snapshot {
         switch page {
         case "panel-footer-menu": captureWithMenu(controller.panel, to: path)
         case "panel-menu": captureWithContextMenu(on: work, in: controller.panel, tasks: tasks, to: path)
+        case "panel-history-clear": captureRegion(around: controller.panel, to: path)
         default: capture(to: path, window: controller.panel)
         }
         switch page {
@@ -183,7 +184,7 @@ enum Snapshot {
 
     /// The panel's rect on screen, menu included: the menu opens inside the
     /// panel, so the shot shows no other app.
-    private static func captureRegion(around panel: NSWindow, to path: String) {
+    static func captureRegion(around panel: NSWindow, to path: String) {
         guard let main = NSScreen.screens.first else { return }
         let rect = CGRect(x: panel.frame.minX, y: main.frame.maxY - panel.frame.maxY,
                           width: panel.frame.width, height: panel.frame.height)
