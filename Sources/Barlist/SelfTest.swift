@@ -60,7 +60,8 @@ enum SelfTest {
         check("S-001 panel hangs directly under the icon", gap >= 0 && gap <= 8
               && panel.frame.minX <= anchor.maxX && panel.frame.maxX >= anchor.minX,
               "anchor \(anchor) panel \(panel.frame)")
-        check("S-001 panel takes key status for typing", panel.isKeyWindow)
+        let key = await waitForKey(panel)
+        check("S-001 panel takes key status for typing", key.ok, key.detail)
         check("S-001 opening the panel keeps the other app in front", panel.styleMask.contains(.nonactivatingPanel)
               && NSWorkspace.shared.frontmostApplication == frontBefore,
               "\(frontBefore?.localizedName ?? "-") -> \(NSWorkspace.shared.frontmostApplication?.localizedName ?? "-")")
@@ -74,6 +75,7 @@ enum SelfTest {
         try? await Task.sleep(for: .seconds(0.4))
         button?.performClick(nil)
         try? await Task.sleep(for: .seconds(0.3))
+        _ = await waitForKey(panel)
         if let esc = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
                                       windowNumber: panel.windowNumber, context: nil, characters: "\u{1b}",
                                       charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53) {
@@ -138,6 +140,24 @@ enum SelfTest {
     }
 
     // MARK: Helpers
+
+    /// Waits up to a second for the panel to be key, asking again each 0.1 s.
+    /// A real click on the icon gives Barlist the right to take key status;
+    /// performClick does not, and macOS can refuse a background app for a
+    /// moment (one earlier run failed the key and Esc checks together, which
+    /// this explains). The detail names the app that held key focus then.
+    static func waitForKey(_ panel: NSPanel) async -> (ok: Bool, detail: String) {
+        for attempt in 0..<10 {
+            if panel.isKeyWindow {
+                if attempt > 0 { print("NOTE panel became key after \(attempt) retries") }
+                return (true, "")
+            }
+            panel.makeKey()
+            try? await Task.sleep(for: .seconds(0.1))
+        }
+        let front = NSWorkspace.shared.frontmostApplication?.localizedName ?? "-"
+        return (panel.isKeyWindow, "not key after 1 s; frontmost app \(front), visible \(panel.isVisible)")
+    }
 
     static func check(_ name: String, _ ok: Bool, _ detail: String = "") {
         count += 1

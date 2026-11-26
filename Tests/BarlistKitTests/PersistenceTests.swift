@@ -107,6 +107,33 @@ struct PersistenceTests {
         #expect(try context.fetchCount(FetchDescriptor<TaskItem>()) == 3)
     }
 
+    @Test("uid stays the same after save and reopen, and events link to their task")
+    func uidIsStable() throws {
+        let store = try TempStore()
+        defer { store.remove() }
+        let uids: (UUID, UUID)
+        do {
+            let container = try BarlistSchema.container(url: store.url)
+            let context = container.mainContext
+            let task = TaskItem(title: "Позвонить Анне")
+            let project = Project(title: "Работа")
+            uids = (task.uid, project.uid)
+            context.insert(task)
+            context.insert(project)
+            context.insert(TaskEvent(kind: .created, taskUID: task.uid, taskTitle: task.title, projectPath: ""))
+            try context.save()
+        }
+        let container = try BarlistSchema.container(url: store.url)
+        let context = container.mainContext
+        let tasks = try context.fetch(FetchDescriptor<TaskItem>())
+        let projects = try context.fetch(FetchDescriptor<Project>())
+        let events = try context.fetch(FetchDescriptor<TaskEvent>())
+        #expect(tasks.map(\.uid) == [uids.0])
+        #expect(projects.map(\.uid) == [uids.1])
+        #expect(events.first?.taskUID == uids.0)
+        #expect(tasks.first?.uid != events.first?.uid)
+    }
+
     @Test("Equal sortIndex falls back to the newer task first")
     func tiesBreakByNewest() throws {
         let container = try BarlistSchema.container()
@@ -155,9 +182,9 @@ struct SchemaTests {
     @Test("Attributes match docs/BRIEF.md")
     func attributes() {
         let names = Dictionary(uniqueKeysWithValues: schema.entities.map { ($0.name, Set($0.attributes.map(\.name))) })
-        #expect(names["Project"] == ["title", "sortIndex", "isExpanded", "createdAt", "deletedAt"])
-        #expect(names["TaskItem"] == ["title", "sortIndex", "createdAt", "completedAt", "deletedAt"])
-        #expect(names["TaskEvent"] == ["kindRaw", "taskTitle", "projectPath", "date"])
+        #expect(names["Project"] == ["uid", "title", "sortIndex", "isExpanded", "createdAt", "deletedAt"])
+        #expect(names["TaskItem"] == ["uid", "title", "sortIndex", "createdAt", "completedAt", "deletedAt"])
+        #expect(names["TaskEvent"] == ["uid", "taskUID", "kindRaw", "taskTitle", "projectPath", "date"])
     }
 
     @Test("Relationships are optional, have inverses and never deny")

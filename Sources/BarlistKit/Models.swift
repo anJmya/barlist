@@ -9,6 +9,9 @@ import SwiftData
 /// A folder in the tree. Holds tasks and sub-projects (Подпроект).
 @Model
 public final class Project {
+    /// Stable identity for selection, undo and History. `persistentModelID`
+    /// changes on the first save, so it cannot be used for lookups.
+    public var uid: UUID = UUID()
     public var title: String = ""
     /// nil for a top-level project.
     @Relationship(inverse: \Project.children)
@@ -36,6 +39,8 @@ public final class Project {
 /// One task (Задача). `project == nil` means it lives in «Входящие».
 @Model
 public final class TaskItem {
+    /// Stable identity for selection, undo and History restore.
+    public var uid: UUID = UUID()
     public var title: String = ""
     public var project: Project?
     public var sortIndex: Double = 0
@@ -65,13 +70,18 @@ public enum TaskEventKind: String, CaseIterable, Sendable {
 /// so the journal still reads right after the task or project changes.
 @Model
 public final class TaskEvent {
+    public var uid: UUID = UUID()
+    /// The task this line is about (`TaskItem.uid`), so History can restore it.
+    /// nil only for a line whose task is unknown.
+    public var taskUID: UUID?
     public var kindRaw: String = TaskEventKind.created.rawValue
     public var taskTitle: String = ""
     /// Project titles from the root, like "Работа / Сайт"; "" for «Входящие».
     public var projectPath: String = ""
     public var date: Date = Date.now
 
-    public init(kind: TaskEventKind, taskTitle: String, projectPath: String, date: Date = .now) {
+    public init(kind: TaskEventKind, taskUID: UUID? = nil, taskTitle: String, projectPath: String, date: Date = .now) {
+        self.taskUID = taskUID
         self.kindRaw = kind.rawValue
         self.taskTitle = taskTitle
         self.projectPath = projectPath

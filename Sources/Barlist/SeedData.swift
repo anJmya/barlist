@@ -23,7 +23,7 @@ enum SeedData {
     static func insert(into context: ModelContext, now: Date) {
         func ago(_ hours: Double) -> Date { now.addingTimeInterval(-hours * 3_600) }
         func event(_ kind: TaskEventKind, _ task: TaskItem, _ date: Date) {
-            context.insert(TaskEvent(kind: kind, taskTitle: task.title, projectPath: Queries.path(of: task.project), date: date))
+            context.insert(TaskEvent(kind: kind, taskUID: task.uid, taskTitle: task.title, projectPath: Queries.path(of: task.project), date: date))
         }
         func task(_ title: String, in project: Project? = nil, at index: Int, created hours: Double) -> TaskItem {
             let task = TaskItem(title: title, project: project, sortIndex: Double(index), createdAt: ago(hours))
