@@ -42,6 +42,10 @@ final class TaskListController {
     @ObservationIgnored var openSettings: (() -> Void)?
     /// Quit. The self-test swaps it to see that ⌘Q reaches it.
     @ObservationIgnored var quit: () -> Void = { NSApp.terminate(nil) }
+    /// The page on screen: «Задачи» or «История» (S-020).
+    private(set) var page: PanelPage = .tasks
+    /// The History page, on the same store and undo stack.
+    let history: HistoryController
 
     @ObservationIgnored weak var addField: NSTextField?
     @ObservationIgnored weak var renameField: NSTextField?
@@ -54,6 +58,7 @@ final class TaskListController {
 
     init(store: TaskStore) {
         self.store = store
+        history = HistoryController(store: store)
         attach(store)
     }
 
@@ -64,6 +69,7 @@ final class TaskListController {
         selection = nil
         editing = nil
         newProject = nil
+        history.use(store)
         attach(store)
     }
 
@@ -94,6 +100,7 @@ final class TaskListController {
             if case .project(let uid) = editing, uid == newProject { newProject = nil }
         }
         version += 1
+        history.reload()
     }
 
     func isCompleted(_ task: TaskItem) -> Bool { task.completedAt != nil }
@@ -429,6 +436,7 @@ final class TaskListController {
         finishRename()
         store.undo()
         reveal(store.lastUndone)
+        if page == .history { history.select(task: store.lastUndoneTask) }
         announce("\(name.prefix(1).uppercased())\(name.dropFirst()) отменено")
     }
 
@@ -438,6 +446,7 @@ final class TaskListController {
         finishRename()
         store.redo()
         reveal(store.lastUndone)
+        if page == .history { history.select(task: store.lastUndoneTask) }
         announce("\(name.prefix(1).uppercased())\(name.dropFirst()) повторено")
     }
 
@@ -451,8 +460,30 @@ final class TaskListController {
     // MARK: Panel
 
     func panelDidOpen() {
+        // The panel opens on «Задачи», ready to type (S-001, S-030); the History
+        // page keeps its filter (S-021).
+        page = .tasks
         reload()
         focusNewTask()
+    }
+
+    // MARK: S-020 Pages
+
+    /// «Задачи / История», ⌘1 and ⌘2.
+    func show(_ page: PanelPage) {
+        guard page != self.page else { return }
+        finishRename()
+        self.page = page
+        switch page {
+        case .tasks:
+            history.select(nil)
+            focusNewTask()
+        case .history:
+            selection = nil
+            focusList()
+            reload()
+            history.select(nil)
+        }
     }
 
     func panelDidClose() {
@@ -464,6 +495,7 @@ final class TaskListController {
 
     /// Keys for the list, when no text field is editing. Returns true when used.
     func handleListKey(_ event: NSEvent) -> Bool {
+        if page == .history { return history.handleListKey(event) }
         let mods = event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting([.numericPad, .function, .capsLock])
         switch (event.keyCode, mods) {
         case (125, []): moveSelection(by: 1)                      // ↓
@@ -504,10 +536,15 @@ final class TaskListController {
     func handleKeyEquivalent(_ event: NSEvent) -> Bool {
         let mods = event.modifierFlags.intersection([.command, .shift, .option, .control])
         let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
+        switch (event.keyCode, mods) {
+        case (18, [.command]): show(.tasks); return true          // ⌘1, by key position
+        case (19, [.command]): show(.history); return true        // ⌘2
+        default: break
+        }
         switch (key, mods) {
         case ("z", [.command]) where editing == nil: undo()
         case ("z", [.command, .shift]) where editing == nil: redo()
-        case ("n", [.command, .shift]): newProjectCommand()
+        case ("n", [.command, .shift]) where page == .tasks: newProjectCommand()
         case ("q", [.command]): quit()
         case (",", [.command]): showSettings()
         default: return false

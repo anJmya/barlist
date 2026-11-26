@@ -13,7 +13,7 @@ import SwiftUI
 enum Snapshot {
     /// Page names from docs/STORIES.md ("Screens:"), plus the icon itself.
     static let pages = ["panel-tasks", "panel-tasks-empty", "panel-tasks-deep", "panel-edit", "panel-edit-project",
-                        "panel-footer-menu", "panel-menu", "status-item"]
+                        "panel-footer-menu", "panel-menu", "status-item"] + historyPages
 
     static func runIfRequested(delegate: AppDelegate) {
         let env = ProcessInfo.processInfo.environment
@@ -98,7 +98,7 @@ enum Snapshot {
             if case .project(let uid)? = work { tasks.newSubproject(in: uid) }
         case "panel-menu":
             tasks.select(work)
-        default: break
+        default: showHistory(page, tasks: tasks)
         }
         try? await Task.sleep(for: .seconds(0.6))
         switch page {
@@ -120,7 +120,7 @@ enum Snapshot {
             tasks.setExpanded(.inbox, true)
             if let work { tasks.setExpanded(work, false) }
         case "panel-tasks-empty": tasks.use(real)
-        default: break
+        default: hideHistory(page, tasks: tasks)
         }
         controller.close()
     }

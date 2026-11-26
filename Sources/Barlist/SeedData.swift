@@ -77,5 +77,22 @@ enum SeedData {
         let gone = task("Старая идея для блога", in: site, at: 2, created: 100)
         gone.deletedAt = ago(30)
         event(.deleted, gone, ago(30))
+
+        // More History (S-020): today, yesterday and earlier days, done and deleted.
+        let gift = task("Купить подарок коллеге", at: 6, created: 8)
+        gift.deletedAt = ago(1.5)
+        event(.deleted, gift, ago(1.5))
+        let tiles = task("Заказать образцы плитки", in: repair, at: 1, created: 90)
+        tiles.completedAt = ago(0.5)
+        event(.completed, tiles, ago(0.5))
+        let parcel = task("Забрать посылку на почте", at: 7, created: 120)
+        parcel.completedAt = ago(75)
+        event(.completed, parcel, ago(75))
+        let draft = task("Черновик письма о переезде офиса и новых пропусках для всей команды", in: work, at: 2, created: 150)
+        draft.deletedAt = ago(100)
+        event(.deleted, draft, ago(100))
+        let visa = task("Проверить, нужна ли виза", at: 8, created: 300)
+        visa.completedAt = ago(250)
+        event(.completed, visa, ago(250))
     }
 }

@@ -1,0 +1,154 @@
+import Foundation
+import SwiftData
+import Testing
+@testable import BarlistKit
+
+/// A store on an in-memory container with a clock the test moves.
+@MainActor
+private final class Clock {
+    var now = Date(timeIntervalSince1970: 1_790_000_000)
+    func advance(_ seconds: TimeInterval) { now = now.addingTimeInterval(seconds) }
+}
+
+@MainActor
+private struct HistoryFixture {
+    let container: ModelContainer
+    let store: TaskStore
+    let clock = Clock()
+
+    init() throws {
+        container = try BarlistSchema.container()
+        let clock = clock
+        store = TaskStore(context: container.mainContext, now: { clock.now })
+    }
+
+    var context: ModelContext { container.mainContext }
+    var titles: [String] { store.history().map(\.title) }
+
+    @discardableResult
+    func add(_ title: String, to project: Project? = nil) throws -> TaskItem {
+        clock.advance(60)
+        return try #require(store.add(title, to: project))
+    }
+
+    func complete(_ task: TaskItem) {
+        clock.advance(60)
+        store.setCompleted(task.uid, true)
+    }
+
+    func delete(_ task: TaskItem) {
+        clock.advance(60)
+        store.delete(task.uid)
+    }
+
+    func project(_ title: String, in parent: Project? = nil) -> Project {
+        let project = store.beginNewProject(in: parent?.uid)
+        store.finishNewProject(project.uid, title: title)
+        return project
+    }
+}
+
+@MainActor
+@Suite("S-020 Open History")
+struct HistoryTests {
+    @Test("Lines come from TaskEvent, newest first, done and deleted only")
+    func newestFirst() throws {
+        let f = try HistoryFixture()
+        let a = try f.add("Первая")
+        let b = try f.add("Вторая")
+        let c = try f.add("Третья")
+        try f.add("Открытая")
+        f.complete(a)
+        f.delete(b)
+        f.complete(c)
+        let lines = f.store.history()
+        #expect(lines.map(\.title) == ["Третья", "Вторая", "Первая"])
+        #expect(lines.map(\.kind) == [.completed, .deleted, .completed])
+        #expect(lines.map(\.taskUID) == [c.uid, b.uid, a.uid])
+        let events = try f.context.fetch(FetchDescriptor<TaskEvent>())
+        #expect(Set(lines.map(\.id)).isSubset(of: Set(events.map(\.uid))))
+    }
+
+    @Test("A line keeps the project path and title it had, as text")
+    func keepsPath() throws {
+        let f = try HistoryFixture()
+        let work = f.project("Работа")
+        let site = f.project("Сайт", in: work)
+        let task = try f.add("Обновить главную", to: site)
+        f.complete(task)
+        f.store.renameProject(work.uid, to: "Офис")
+        let line = try #require(f.store.history().first)
+        #expect(line.projectPath == "Работа / Сайт")
+        #expect(History.shownPath(line.projectPath) == "Работа › Сайт")
+        #expect(History.shownPath("") == "Входящие")
+    }
+
+    @Test("A task put back in work or undone leaves History")
+    func onlyCurrentState() throws {
+        let f = try HistoryFixture()
+        let a = try f.add("Вернуть")
+        let b = try f.add("Отменить")
+        f.complete(a)
+        f.clock.advance(60)
+        f.store.setCompleted(a.uid, false)
+        f.delete(b)
+        f.store.undo()
+        #expect(f.titles.isEmpty)
+        // Done, back in work and done again: one line, the latest.
+        f.complete(a)
+        let date = f.clock.now
+        f.store.setCompleted(a.uid, false)
+        f.complete(a)
+        #expect(f.store.history().count == 1)
+        #expect(f.store.history().first?.date ?? date > date)
+    }
+
+    @Test("A done task that is then deleted shows once, as deleted")
+    func doneThenDeleted() throws {
+        let f = try HistoryFixture()
+        let task = try f.add("Сделать и убрать")
+        f.complete(task)
+        f.delete(task)
+        #expect(f.store.history().map(\.kind) == [.deleted])
+    }
+
+    @Test("Kept forever: years-old lines are still there")
+    func keptForever() throws {
+        let f = try HistoryFixture()
+        let old = try f.add("Давняя")
+        f.complete(old)
+        f.clock.advance(3 * 365 * 86_400)
+        let recent = try f.add("Свежая")
+        f.delete(recent)
+        #expect(f.titles == ["Свежая", "Давняя"])
+    }
+
+    @Test("Every task of a deleted project gets a line")
+    func deletedProject() throws {
+        let f = try HistoryFixture()
+        let home = f.project("Дом")
+        try f.add("Плитка", to: home)
+        try f.add("Фильтр", to: home)
+        f.clock.advance(60)
+        f.store.deleteProject(home.uid)
+        #expect(Set(f.titles) == ["Плитка", "Фильтр"])
+        #expect(f.store.history().allSatisfy { $0.isDeleted && $0.projectPath == "Дом" })
+    }
+
+    @Test("Days: «Сегодня», «Вчера», then dates, newest first")
+    func days() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Europe/Moscow")!
+        let now = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 26, hour: 15)))
+        func line(_ title: String, _ hoursAgo: Double) -> HistoryEntry {
+            HistoryEntry(id: UUID(), taskUID: UUID(), kind: .completed, title: title, projectPath: "",
+                         date: now.addingTimeInterval(-hoursAgo * 3_600))
+        }
+        let lines = [line("Вчера утром", 30), line("Сейчас", 0), line("Утром", 6), line("Неделю назад", 24 * 7),
+                     line("Прошлый год", 24 * 400)]
+        let days = History.days(lines, now: now, calendar: calendar)
+        #expect(days.map(\.title) == ["Сегодня", "Вчера", "19 ноября", "22 октября 2025"])
+        #expect(days.first?.entries.map(\.title) == ["Сейчас", "Утром"])
+        #expect(History.time(now, calendar: calendar) == "15:00")
+    }
+}

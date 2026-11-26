@@ -28,6 +28,7 @@ enum SelfTest {
             storeChecks(delegate)
             await taskChecks(delegate)
             await treeChecks(delegate)
+            await historyChecks(delegate)
             print(failures == 0 ? "SELFTEST PASS \(count) checks" : "SELFTEST FAIL \(failures) of \(count) checks")
             quitWithCommandQ(delegate, code: failures == 0 ? 0 : 1)
         }

@@ -2,8 +2,9 @@ import BarlistKit
 import SwiftData
 import SwiftUI
 
-/// What the panel shows: «Новая задача», the tree of «Входящие» and
-/// projects with their open tasks (S-010), and the footer with the "…" menu.
+/// What the panel shows: the «Задачи / История» switcher (S-020), then
+/// «Новая задача» and the tree of «Входящие» and projects with their open
+/// tasks (S-010), or the History page; and the footer with the "…" menu.
 struct PanelContentView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openSettings) private var openSettings
@@ -15,20 +16,15 @@ struct PanelContentView: View {
                 LoadErrorView()
             } else {
                 VStack(alignment: .leading, spacing: 0) {
-                    AddTaskField(controller: controller)
-                        .gridProbe("new-task", area: "panel", edge: nil)
+                    PageSwitcher(controller: controller)
+                        .frame(maxWidth: .infinity)
+                        .gridProbe("page-switcher", area: "panel", edge: nil)
                         .padding(.horizontal, Space.lg)
                         .padding(.top, Space.md)
-                        .padding(.bottom, Space.sm)
-                    TaskTreeView(controller: controller)
-                        .overlay {
-                            if controller.isEmpty {
-                                ContentUnavailableView("Задач нет", systemImage: "checkmark.circle",
-                                                       description: Text("Напишите задачу в поле выше и нажмите Return"))
-                                    .padding(.top, TaskRow.height)
-                                    .allowsHitTesting(false)
-                            }
-                        }
+                    switch controller.page {
+                    case .tasks: tasksPage
+                    case .history: HistoryView(controller: controller)
+                    }
                     Divider()
                     HStack {
                         Spacer()
@@ -48,6 +44,43 @@ struct PanelContentView: View {
                 openSettings()
             }
         }
+    }
+}
+
+extension PanelContentView {
+    /// «Задачи»: «Новая задача» over the tree.
+    @ViewBuilder fileprivate var tasksPage: some View {
+        AddTaskField(controller: controller)
+            .gridProbe("new-task", area: "panel", edge: nil)
+            .padding(.horizontal, Space.lg)
+            .padding(.top, Space.sm)
+            .padding(.bottom, Space.sm)
+        TaskTreeView(controller: controller)
+            .overlay {
+                if controller.isEmpty {
+                    ContentUnavailableView("Задач нет", systemImage: "checkmark.circle",
+                                           description: Text("Напишите задачу в поле выше и нажмите Return"))
+                        .padding(.top, TaskRow.height)
+                        .allowsHitTesting(false)
+                }
+            }
+    }
+}
+
+/// «Задачи / История» (S-020), a system segmented control; ⌘1 and ⌘2 do the same.
+struct PageSwitcher: View {
+    let controller: TaskListController
+
+    var body: some View {
+        Picker("Страница", selection: Binding(get: { controller.page }, set: { controller.show($0) })) {
+            ForEach(PanelPage.allCases) { page in
+                Text(page.title).tag(page).help(page.help)
+            }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .fixedSize()
+        .accessibilityLabel("Задачи / История")
     }
 }
 

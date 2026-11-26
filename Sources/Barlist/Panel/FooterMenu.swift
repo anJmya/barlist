@@ -10,6 +10,7 @@ enum FooterMenu {
     static let label = "Ещё действия"
 
     static func make(for controller: TaskListController) -> NSMenu {
+        if controller.page == .history { return makeForHistory(controller) }
         let menu = NSMenu(title: label)
         menu.autoenablesItems = false
         let undo = controller.undoManager
@@ -23,6 +24,20 @@ enum FooterMenu {
             menu.addItem(item(title, key: key, enabled: controller.canMoveSelected(direction)) { controller.moveSelected(direction) })
         }
         menu.addItem(.separator())
+        menu.addItem(item(undo.undoMenuItemTitle, key: "z", enabled: undo.canUndo) { controller.undo() })
+        menu.addItem(item(undo.redoMenuItemTitle, key: "z", modifiers: [.command, .shift], enabled: undo.canRedo) { controller.redo() })
+        menu.addItem(.separator())
+        menu.addItem(item("Настройки…", key: ",", enabled: controller.openSettings != nil) { controller.showSettings() })
+        menu.addItem(.separator())
+        menu.addItem(item("Завершить Barlist", key: "q") { controller.quit() })
+        return menu
+    }
+
+    /// The menu on the History page (S-020 to S-024).
+    static func makeForHistory(_ controller: TaskListController) -> NSMenu {
+        let menu = NSMenu(title: label)
+        menu.autoenablesItems = false
+        let undo = controller.undoManager
         menu.addItem(item(undo.undoMenuItemTitle, key: "z", enabled: undo.canUndo) { controller.undo() })
         menu.addItem(item(undo.redoMenuItemTitle, key: "z", modifiers: [.command, .shift], enabled: undo.canRedo) { controller.redo() })
         menu.addItem(.separator())
