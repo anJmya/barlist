@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// What should have focus when the panel opens. The status item opens with
-/// `.newTask` (S-001 UX), and so will the global shortcut (S-030).
+/// `.newTask` (S-001 UX), and so does the global shortcut (S-030).
 enum PanelFocus: Equatable {
     case newTask
 }
@@ -25,9 +25,9 @@ final class PanelState {
     fileprivate func closed() { isOpen = false }
 }
 
-/// Owns the panel and where it sits. Anything can open it: the status item
-/// today, a global shortcut later (S-030). Callers pass the rect to hang
-/// the panel from, in screen coordinates.
+/// Owns the panel and where it sits. Anything can open it: a click on the
+/// status item, or the global shortcut (S-030, `StatusItemController.shortcutPressed`).
+/// Callers pass the rect to hang the panel from, in screen coordinates.
 final class PanelController {
     let state = PanelState()
     private(set) var panel: BarlistPanel!

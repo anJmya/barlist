@@ -4,12 +4,16 @@ import PackageDescription
 let package = Package(
     name: "Barlist",
     platforms: [.macOS(.v26)],
+    dependencies: [
+        // The global shortcut (BRIEF, Architecture decisions).
+        .package(url: "https://github.com/sindresorhus/KeyboardShortcuts", from: "3.1.0"),
+    ],
     targets: [
         // Rules and data logic with no SwiftUI, so tests run without the app.
         .target(name: "BarlistKit"),
         .executableTarget(
             name: "Barlist",
-            dependencies: ["BarlistKit"],
+            dependencies: ["BarlistKit", .product(name: "KeyboardShortcuts", package: "KeyboardShortcuts")],
             // App code runs on the main thread unless you say otherwise.
             swiftSettings: [.defaultIsolation(MainActor.self)]
         ),

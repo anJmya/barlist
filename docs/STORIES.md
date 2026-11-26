@@ -23,7 +23,7 @@ UX:
 - States: первый запуск открывает «Входящие» с пустым состоянием из S-003; если данные не загрузились, внутри панели показан текст «Не удалось загрузить задачи. Перезапустите Barlist.» и кнопка «Завершить Barlist»
 - Words: подсказка иконки «Открыть Barlist (⌃⌥Space)»
 - Access: VoiceOver называет иконку «Barlist»; Esc закрывает; при Reduce Motion панель появляется без анимации сдвига
-Status: in progress (manual and sleep/wake lines unverified; the tooltip gets «(⌃⌥Space)» with S-030; the load-error state is built but not exercised by a test)
+Status: in progress (manual and sleep/wake lines unverified; the tooltip names the shortcut since S-030; the load-error state is built but not exercised by a test)
 
 ### S-002 Хранить задачи локально между запусками
 As the user, I quit and relaunch Barlist and all my tasks are still there in the same order.
@@ -276,7 +276,13 @@ Acceptance:
 - [self] Хоткей зарегистрирован через KeyboardShortcuts, разрешения не запрашиваются.
 - [self] Поле ввода в фокусе, даже если активно другое приложение, в том числе полноэкранное.
 - [self] Повторное нажатие закрывает панель; фокус возвращается в прежнее приложение.
-Status: todo
+UX:
+- Flow: в любом приложении ⌃⌥Space -> панель под иконкой в меню-баре, курсор в поле «Новая задача», прежнее приложение остаётся активным -> ввести название, Return -> ⌃⌥Space ещё раз, Esc или клик снаружи закрывают панель, клавиатура снова у прежнего приложения
+- Surface: та же панель NSPanel, что открывается кликом по иконке (S-001); своего интерфейса у хоткея нет
+- States: панель открыта: хоткей закрывает её; полноэкранное приложение: панель появляется поверх него; сочетание не задано (стёрто в Настройках): хоткея нет, подсказка иконки просто «Открыть Barlist»
+- Words: подсказка иконки «Открыть Barlist (⌃⌥Space)», в скобках всегда текущее сочетание
+- Access: разрешений не нужно (Carbon hot key через KeyboardShortcuts); VoiceOver после открытия читает «Новая задача, текстовое поле»
+Status: in progress (built; the S-030 self-test steps in ShortcutSelfTest.swift are written, not run yet. They press the real ⌃⌥Space only when macOS lets Barlist post events, otherwise they call the shortcut's handler; the full-screen line is checked through the panel's collection behavior. Unverified by hand: a press inside a full-screen app, and that the keyboard really lands back in the other app's window)
 
 ### S-031 Ходить по дереву стрелками
 As the user, I press Down from the add field to move into the list and Up / Down to move between rows; typing a letter jumps to a matching row.
