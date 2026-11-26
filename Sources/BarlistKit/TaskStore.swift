@@ -34,6 +34,8 @@ public final class TaskStore {
         public static let rename = "переименование"
         public static let delete = "удаление"
         public static let addProject = "добавление проекта"
+        public static let deleteProject = "удаление проекта"
+        public static let move = "перемещение"
     }
 
     // MARK: Reads
@@ -261,6 +263,230 @@ public final class TaskStore {
         project.uid = snapshot.uid
         context.insert(project)
         project.parent = parent
+    }
+
+    // MARK: S-015 Rename a project
+
+    /// Saves a new project name. Returns false and changes nothing for an
+    /// empty name; true when the name is unchanged too. No History event:
+    /// History is about tasks, and its lines keep the old path as text.
+    @discardableResult
+    public func renameProject(_ uid: UUID, to text: String) -> Bool {
+        guard let title = Self.cleanTitle(text), let project = project(uid) else { return false }
+        let old = project.title
+        guard title != old else { return true }
+        project.title = title
+        record(ActionName.rename, item: .project(uid),
+               undo: { store in store.project(uid)?.title = old },
+               redo: { store in store.project(uid)?.title = title })
+        return true
+    }
+
+    // MARK: S-016 Delete a project
+
+    /// Soft-deletes the project, every subproject under it and every open
+    /// task in that subtree, with a `deleted` event per task. One undo step
+    /// («Отменить удаление проекта») brings the whole subtree back in place.
+    /// Done tasks keep their `completed` line and are not touched.
+    public func deleteProject(_ uid: UUID) {
+        guard let root = project(uid), root.deletedAt == nil else { return }
+        var projectUIDs: [UUID] = []
+        var taskUIDs: [UUID] = []
+        func collect(_ project: Project) {
+            projectUIDs.append(project.uid)
+            taskUIDs += openTasks(in: project).map(\.uid)
+            subprojects(of: project).forEach(collect)
+        }
+        collect(root)
+        let eventUIDs = taskUIDs.map { _ in UUID() }
+        let date = now()
+        let apply: (TaskStore) -> Void = { store in
+            for (taskUID, eventUID) in zip(taskUIDs, eventUIDs) {
+                guard let task = store.task(taskUID) else { continue }
+                task.deletedAt = date
+                store.writeEvent(.deleted, for: task, uid: eventUID, date: date)
+            }
+            for projectUID in projectUIDs { store.project(projectUID)?.deletedAt = date }
+        }
+        apply(self)
+        record(ActionName.deleteProject, item: .project(uid),
+               undo: { store in
+                   for projectUID in projectUIDs { store.project(projectUID)?.deletedAt = nil }
+                   for taskUID in taskUIDs { store.task(taskUID)?.deletedAt = nil }
+                   eventUIDs.forEach(store.deleteEvent)
+               },
+               redo: apply)
+    }
+
+    // MARK: S-017, S-018 Move
+
+    /// ⌘↑ / ⌘↓ (among siblings, S-018), ⌘] (into the project above, S-017)
+    /// and ⌘[ (out to the parent's level, S-017).
+    public enum MoveDirection: Sendable, CaseIterable {
+        case up, down, intoProjectAbove, outOfProject
+    }
+
+    /// Where a row sits: its project (nil for «Входящие» or the top level) and its order.
+    private struct Placement: Equatable {
+        let item: TreeItem
+        let parent: UUID?
+        let sortIndex: Double
+    }
+
+    /// True when `move(_:_:)` would change something.
+    public func canMove(_ item: TreeItem, _ direction: MoveDirection) -> Bool {
+        plan(item, direction) != nil
+    }
+
+    /// Moves a task or project one step. False when there is nowhere to go
+    /// (the first sibling up, nothing above to go into, already at the top level).
+    @discardableResult
+    public func move(_ item: TreeItem, _ direction: MoveDirection) -> Bool {
+        guard let after = plan(item, direction) else { return false }
+        if let parent = after.first(where: { $0.item == item })?.parent { expandChain(parent) }
+        return perform(after, moving: item)
+    }
+
+    /// Moves a task or project into `parent` (a project uid; nil means
+    /// «Входящие» for a task, the top level for a project) at `position`
+    /// among the rows of its kind there. A project never goes into itself
+    /// or its own descendants. The parent and the projects above it open.
+    @discardableResult
+    public func move(_ item: TreeItem, into parent: UUID?, at position: Int) -> Bool {
+        guard let after = plan(item, into: parent, at: position) else { return false }
+        if let parent { expandChain(parent) }
+        return perform(after, moving: item)
+    }
+
+    private func plan(_ item: TreeItem, _ direction: MoveDirection) -> [Placement]? {
+        switch direction {
+        case .up: return reorderPlan(item, by: -1)
+        case .down: return reorderPlan(item, by: 1)
+        case .intoProjectAbove:
+            switch item {
+            case .task(let uid):
+                // A task's siblings above it that can hold it are its list's
+                // subprojects, which come first: it goes into the last one, at the bottom.
+                guard let owner = task(uid)?.project, let target = subprojects(of: owner).last else { return nil }
+                return plan(item, into: target.uid, at: openTasks(in: target).count)
+            case .project(let uid):
+                guard let project = project(uid) else { return nil }
+                let siblings = subprojects(of: project.parent)
+                guard let index = siblings.firstIndex(where: { $0.uid == uid }), index > 0 else { return nil }
+                let target = siblings[index - 1]
+                return plan(item, into: target.uid, at: subprojects(of: target).count)
+            case .inbox: return nil
+            }
+        case .outOfProject:
+            switch item {
+            case .task(let uid):
+                // Tasks come after subprojects, so the closest place after the
+                // parent is the top of the grandparent's tasks («Входящие» at the top level).
+                guard let owner = task(uid)?.project else { return nil }
+                return plan(item, into: owner.parent?.uid, at: 0)
+            case .project(let uid):
+                guard let parent = project(uid)?.parent else { return nil }
+                let siblings = subprojects(of: parent.parent)
+                guard let index = siblings.firstIndex(where: { $0.uid == parent.uid }) else { return nil }
+                return plan(item, into: parent.parent?.uid, at: index + 1)
+            case .inbox: return nil
+            }
+        }
+    }
+
+    private func plan(_ item: TreeItem, into parent: UUID?, at position: Int) -> [Placement]? {
+        guard placement(of: item) != nil else { return nil }
+        if let parent {
+            guard let target = project(parent), target.deletedAt == nil else { return nil }
+            if case .project(let uid) = item {
+                var node: Project? = target
+                while let current = node {
+                    if current.uid == uid { return nil }  // into itself or its own descendant
+                    node = current.parent
+                }
+            }
+        }
+        let siblings = list(like: item, in: parent).filter { $0.item != item }
+        let position = min(max(position, 0), siblings.count)
+        let above = position > 0 ? siblings[position - 1].sortIndex : nil
+        let below = position < siblings.count ? siblings[position].sortIndex : nil
+        if let above, let below, !(above < below) {
+            // Equal neighbors leave no room between them: number the list again.
+            var order = siblings.map(\.item)
+            order.insert(item, at: position)
+            return order.enumerated().map { Placement(item: $1, parent: parent, sortIndex: Double($0)) }
+        }
+        return [Placement(item: item, parent: parent, sortIndex: Ordering.index(between: above, and: below))]
+    }
+
+    /// ⌘↑ / ⌘↓: the row and its neighbor swap `sortIndex`.
+    private func reorderPlan(_ item: TreeItem, by step: Int) -> [Placement]? {
+        guard let current = placement(of: item) else { return nil }
+        let siblings = list(like: item, in: current.parent)
+        guard let index = siblings.firstIndex(where: { $0.item == item }), siblings.indices.contains(index + step) else { return nil }
+        let other = siblings[index + step]
+        if Set(siblings.map(\.sortIndex)).count == siblings.count {
+            return [Placement(item: item, parent: current.parent, sortIndex: other.sortIndex),
+                    Placement(item: other.item, parent: current.parent, sortIndex: current.sortIndex)]
+        }
+        // Ties order by date; a swap of equal values would change nothing.
+        var order = siblings.map(\.item)
+        order.swapAt(index, index + step)
+        return order.enumerated().map { Placement(item: $1, parent: current.parent, sortIndex: Double($0)) }
+    }
+
+    /// The open tasks (for a task) or projects (for a project) in `parent`, in order.
+    private func list(like item: TreeItem, in parent: UUID?) -> [Placement] {
+        let owner = project(parent)
+        if item.isTask {
+            return openTasks(in: owner).map { Placement(item: .task($0.uid), parent: parent, sortIndex: $0.sortIndex) }
+        }
+        return subprojects(of: owner).map { Placement(item: .project($0.uid), parent: parent, sortIndex: $0.sortIndex) }
+    }
+
+    private func placement(of item: TreeItem) -> Placement? {
+        switch item {
+        case .task(let uid): task(uid).map { Placement(item: item, parent: $0.project?.uid, sortIndex: $0.sortIndex) }
+        case .project(let uid): project(uid).map { Placement(item: item, parent: $0.parent?.uid, sortIndex: $0.sortIndex) }
+        case .inbox: nil
+        }
+    }
+
+    private func apply(_ placements: [Placement]) {
+        for placement in placements {
+            let parent = project(placement.parent)
+            switch placement.item {
+            case .task(let uid):
+                guard let task = task(uid) else { continue }
+                if task.project?.uid != placement.parent { task.project = parent }
+                task.sortIndex = placement.sortIndex
+            case .project(let uid):
+                guard let project = project(uid) else { continue }
+                if project.parent?.uid != placement.parent { project.parent = parent }
+                project.sortIndex = placement.sortIndex
+            case .inbox: continue
+            }
+        }
+    }
+
+    /// One undo step («Отменить перемещение») from the rows' places now to `after`.
+    private func perform(_ after: [Placement], moving item: TreeItem) -> Bool {
+        let before = after.compactMap { placement(of: $0.item) }
+        guard before != after else { return false }
+        apply(after)
+        record(ActionName.move, item: item,
+               undo: { store in store.apply(before) },
+               redo: { store in store.apply(after) })
+        return true
+    }
+
+    /// Opens a project and every project above it, so a row moved into it stays on screen.
+    private func expandChain(_ uid: UUID) {
+        var node = project(uid)
+        while let current = node {
+            if !current.isExpanded { current.isExpanded = true }
+            node = current.parent
+        }
     }
 
     // MARK: S-014 Expand and collapse
