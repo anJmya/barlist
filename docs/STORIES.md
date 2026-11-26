@@ -314,7 +314,13 @@ Depends: S-008
 Acceptance:
 - [self] Окно настроек выходит на передний план над активным приложением.
 - [snap] Один экран: хоткей, запуск при входе, задержка ухода выполненных.
-Status: todo
+UX:
+- Flow: «…» > «Настройки…» или ⌘, в панели -> панель закрывается, окно настроек выходит поверх активного приложения на последней открытой вкладке -> изменения применяются сразу, кнопок «Сохранить» нет -> ⌘W или красная кнопка закрывают окно, фокус возвращается в прежнее приложение
+- Surface: системное окно Settings (сцена `Settings`): редкие постоянные настройки, к которым не возвращаются каждый день (HIG); всё на вкладке «Основные», цвет на «Оформление»
+- States: окно уже открыто: выходит вперёд, второе не открывается; при открытии ничего не в фокусе
+- Words: вкладки «Основные» и «Оформление» (заголовок окна идёт за вкладкой); строка «Версия»; пункт меню «Настройки…» (⌘,)
+- Access: ⌘W закрывает, Tab ходит по элементам; VoiceOver читает вкладки по названиям
+Status: in progress (built; the S-040 self-test steps in SettingsSelfTest.swift and the `settings` snapshot are written, not run yet. `SettingsWindow` activates Barlist and orders the window front regardless; no temporary `.regular` policy. The completed-task delay row comes with S-043)
 
 ### S-041 Сменить глобальный хоткей
 As the user, I record a new shortcut in Settings and it opens the panel from then on.

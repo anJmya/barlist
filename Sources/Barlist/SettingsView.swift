@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// The Settings window (Command-Comma). One tab per topic, at most about
-/// six. Each tab is a grouped Form that sizes to its content, so the
+/// The Settings window (Command-Comma, «Настройки…» in the panel's "…"
+/// menu; `SettingsWindow` brings it in front of other apps, S-040). One tab
+/// per topic, at most about six. Each tab is a grouped Form that sizes to its content, so the
 /// window grows to fit and shows no scroll bar it does not need.
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
@@ -16,6 +17,7 @@ struct SettingsView: View {
             }
         }
         .noInitialFocus()
+        .reportsSettingsWindow()
     }
 
     @ViewBuilder
@@ -40,8 +42,8 @@ enum SettingsTab: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .general: "General"
-        case .appearance: "Appearance"
+        case .general: "Основные"
+        case .appearance: "Оформление"
         }
     }
 
@@ -53,9 +55,12 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     }
 }
 
+/// Settings > Основные: everything Barlist has to set, on one screen (S-040).
 struct GeneralSettings: View {
     var body: some View {
-        // Settings arrive with S-040 (shortcut, open at login, completed tasks).
-        LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
+        // S-043 adds Section("Выполненные задачи") here: when a done task leaves the list.
+        Section {
+            LabeledContent("Версия", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
+        }
     }
 }
