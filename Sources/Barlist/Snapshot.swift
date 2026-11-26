@@ -51,6 +51,10 @@ enum Snapshot {
                         await showPanel(page, delegate: delegate, to: "\(dir)/\(page)-\(mode).png")
                     }
                 }
+                // SettingsSnapshot.swift
+                for page in settingsPages where only?.contains(page) ?? true {
+                    await showSettings(page, delegate: delegate, to: "\(dir)/\(page)-\(mode).png")
+                }
             }
             controller.close()
             print("SNAPSHOT done \(dir)")
@@ -248,7 +252,7 @@ enum Snapshot {
     /// as on screen. Without Screen Recording permission (or inside the
     /// sandbox) that fails, and it falls back to drawing the view hierarchy,
     /// which leaves materials blank.
-    private static func capture(to path: String, window: NSWindow?) {
+    static func capture(to path: String, window: NSWindow?) {
         guard let window else {
             print("SNAPSHOT no window for \(path)")
             return

@@ -39,10 +39,7 @@ struct PanelContentView: View {
         .frame(width: BarlistPanel.width, height: BarlistPanel.height)
         .gridArea("panel", inset: Space.lg)
         .onAppear {
-            controller.openSettings = { [openSettings] in
-                NSApp.activate()
-                openSettings()
-            }
+            controller.openSettings = { [openSettings] in SettingsWindow.open(openSettings) }
         }
     }
 }

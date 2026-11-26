@@ -38,6 +38,15 @@ rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$bin" "$app/Contents/MacOS/$name"
 sed -e "s/__BUILD__/$(date +%Y%m%d%H%M)/" "$here/Info.plist.in" > "$app/Contents/Info.plist"
+# SwiftPM resource bundles (KeyboardShortcuts' strings) go to Contents/Resources.
+# The vendored KeyboardShortcuts looks for its bundle there (Vendor/KeyboardShortcuts/PATCHES.md);
+# without it the shortcut recorder in Settings would crash.
+for bundle in "$scratch/$config"/*.bundle(N); do
+  cp -R "$bundle" "$app/Contents/Resources/"
+done
+# Copies of read-only package files stay read-only; xattr -cr below needs to write them.
+chmod -R u+w "$app/Contents/Resources"
+[[ -d "$app/Contents/Resources/KeyboardShortcuts_KeyboardShortcuts.bundle" ]] || { echo "build failed: KeyboardShortcuts_KeyboardShortcuts.bundle is missing"; exit 1; }
 # The icon: Icon/AppIcon.icon -> Resources/Assets.car + AppIcon.icns, rebuilt when it changed.
 if [[ -d "$here/Icon/AppIcon.icon" ]]; then
   car="$here/Resources/Assets.car"

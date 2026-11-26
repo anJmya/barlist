@@ -16,8 +16,8 @@ final class StatusItemController {
             button.image = StatusIcon.image()
             button.imagePosition = .imageOnly
             button.setAccessibilityLabel("Barlist")
-            // The shortcut joins the hint when it exists (S-030): «Открыть Barlist (⌃⌥Space)».
-            button.toolTip = "Открыть Barlist"
+            // «Открыть Barlist (⌃⌥Space)», with the shortcut set now (S-030).
+            button.toolTip = GlobalShortcut.tooltip
             button.target = self
             button.action = #selector(clicked)
             button.sendAction(on: [.leftMouseUp, .rightMouseUp])
@@ -38,6 +38,20 @@ final class StatusItemController {
         panel.toggle(below: anchor)
     }
 
+    /// The global shortcut (S-030): the same toggle as a click, under the
+    /// icon, with «Новая задача» focused. The panel does not activate
+    /// Barlist, so the app in front keeps its place and gets the keyboard
+    /// back when the panel closes.
+    func shortcutPressed() {
+        panel.toggle(below: anchor, focus: .newTask)
+    }
+
+    /// The hint follows the shortcut when it changes in Settings (S-041).
+    private func refreshTooltip() {
+        let tooltip = GlobalShortcut.tooltip
+        if item.button?.toolTip != tooltip { item.button?.toolTip = tooltip }
+    }
+
     /// After sleep, a display change, or a Space change the panel would hang
     /// in the wrong place: close it. Keep the icon visible.
     private func watchSystemChanges() {
@@ -50,6 +64,10 @@ final class StatusItemController {
             workspace.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main, using: handler),
             workspace.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main, using: handler),
             center.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main, using: handler),
+            // KeyboardShortcuts keeps the shortcut in UserDefaults.
+            center.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.refreshTooltip() }
+            },
         ]
     }
 

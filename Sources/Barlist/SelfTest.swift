@@ -29,6 +29,10 @@ enum SelfTest {
             await taskChecks(delegate)
             await treeChecks(delegate)
             await historyChecks(delegate)
+            await shortcutChecks(delegate)  // ShortcutSelfTest.swift
+            await shortcutChangeChecks(delegate)
+            await settingsWindowChecks(delegate)  // SettingsSelfTest.swift
+            await loginItemChecks(delegate)
             print(failures == 0 ? "SELFTEST PASS \(count) checks" : "SELFTEST FAIL \(failures) of \(count) checks")
             quitWithCommandQ(delegate, code: failures == 0 ? 0 : 1)
         }

@@ -49,6 +49,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .overlay { if GridOverlay.enabled { GridOverlay() } }
         panel = PanelController(content: content)
         statusItem = StatusItemController(panel: panel)
+        GlobalShortcut.start { [statusItem] in statusItem?.shortcutPressed() }  // S-030
         panel.panel.listKeyHandler = { [tasks] in tasks.handleListKey($0) }
         panel.panel.keyEquivalentHandler = { [tasks] in tasks.handleKeyEquivalent($0) }
         panel.onContentVisibilityChange = { [tasks] open in
