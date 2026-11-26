@@ -2,8 +2,8 @@ import BarlistKit
 import SwiftData
 import SwiftUI
 
-/// What the panel shows: «Новая задача», the open tasks of «Входящие», and
-/// the footer with the "…" menu. The tree (S-010) replaces the list later.
+/// What the panel shows: «Новая задача», the tree of «Входящие» and
+/// projects with their open tasks (S-010), and the footer with the "…" menu.
 struct PanelContentView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openSettings) private var openSettings
@@ -20,12 +20,15 @@ struct PanelContentView: View {
                         .padding(.horizontal, Space.lg)
                         .padding(.top, Space.md)
                         .padding(.bottom, Space.sm)
-                    Text("Входящие")
-                        .font(.headline)
-                        .gridProbe("title", area: "panel")
-                        .padding(.horizontal, Space.lg)
-                        .padding(.vertical, Space.sm)
-                    InboxListView(controller: controller)
+                    TaskTreeView(controller: controller)
+                        .overlay {
+                            if controller.isEmpty {
+                                ContentUnavailableView("Задач нет", systemImage: "checkmark.circle",
+                                                       description: Text("Напишите задачу в поле выше и нажмите Return"))
+                                    .padding(.top, TaskRow.height)
+                                    .allowsHitTesting(false)
+                            }
+                        }
                     Divider()
                     HStack {
                         Spacer()

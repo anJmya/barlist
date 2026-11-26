@@ -27,6 +27,7 @@ enum SelfTest {
             await panelChecks(delegate)
             storeChecks(delegate)
             await taskChecks(delegate)
+            await treeChecks(delegate)
             print(failures == 0 ? "SELFTEST PASS \(count) checks" : "SELFTEST FAIL \(failures) of \(count) checks")
             quitWithCommandQ(delegate, code: failures == 0 ? 0 : 1)
         }
@@ -168,7 +169,7 @@ enum SelfTest {
         await open()
         check("S-003 the new task field has focus on open", fieldEditorOwner() != nil && fieldEditorOwner() === tasks.addField,
               "first responder \(panel.firstResponder.map { String(describing: type(of: $0)) } ?? "nil")")
-        check("S-003 the field says «Новая задача»", tasks.addField?.placeholderString == "Новая задача"
+        check("S-003 the field says «Новая задача»", placeholder(tasks.addField) == "Новая задача"
               && tasks.addField?.accessibilityLabel() == "Новая задача")
         let before = tasks.rows.count
         typeText("Купить хлеб", into: panel)
@@ -197,8 +198,10 @@ enum SelfTest {
         // S-004
         await open()
         press(.down, in: panel)
+        check("S-010 ↓ from the field selects «Входящие», the first row", tasks.selection == .inbox)
+        press(.down, in: panel)
         let first = tasks.rows.first?.uid
-        check("S-004 ↓ from the field selects the first task", first != nil && tasks.selection == first && !(panel.firstResponder is NSText))
+        check("S-004 the next ↓ selects the first task", first != nil && tasks.selectedTask == first && !(panel.firstResponder is NSText))
         press(.space, in: panel)
         let firstTask = first.flatMap { store.task($0) }
         check("S-004 Space marks the selected task done and it stays for now",
@@ -211,27 +214,27 @@ enum SelfTest {
         if let first { tasks.toggleComplete(first) }  // the circle's action
         try? await Task.sleep(for: .seconds(2.3))
         check("S-004 2 s after the circle the row leaves the list", !tasks.rows.contains { $0.uid == first } && firstTask?.completedAt != nil)
-        check("S-004 selection moves to the next task", tasks.selection != nil && tasks.selection == tasks.rows.first?.uid)
+        check("S-004 selection moves to the next task", tasks.selectedTask != nil && tasks.selectedTask == tasks.rows.first?.uid)
         sendKeyEquivalent("z", in: panel)
         check("S-007 ⌘Z brings the done task back, selected", tasks.rows.first?.uid == first && firstTask?.completedAt == nil
-              && tasks.selection == first)
+              && tasks.selectedTask == first)
         sendKeyEquivalent("z", shift: true, in: panel)
         check("S-007 ⇧⌘Z completes it again", firstTask?.completedAt != nil && !tasks.rows.contains { $0.uid == first })
         sendKeyEquivalent("z", in: panel)
 
         // S-005
-        tasks.select(first)
+        tasks.select(task: first)
         let oldTitle = firstTask?.title ?? ""
         press(.return, in: panel)
         await waitUntil { fieldEditorOwner() === tasks.renameField && tasks.renameField != nil }
         let editor = tasks.renameField?.currentEditor()
-        check("S-005 Return opens the title in a field with the text selected", tasks.editing == first && fieldEditorOwner() === tasks.renameField
+        check("S-005 Return opens the title in a field with the text selected", tasks.editingTask == first && fieldEditorOwner() === tasks.renameField
               && editor?.selectedRange == NSRange(location: 0, length: oldTitle.utf16.count),
               "editing \(tasks.editing != nil) selected \(editor.map { NSStringFromRange($0.selectedRange) } ?? "-")")
         typeText("Купить батон", into: panel)
         press(.return, in: panel)
         check("S-005 Return saves the new title", firstTask?.title == "Купить батон" && tasks.editing == nil && events(.renamed, first) == 1)
-        check("S-005 the row stays selected after saving", tasks.selection == first && !(panel.firstResponder is NSText))
+        check("S-005 the row stays selected after saving", tasks.selectedTask == first && !(panel.firstResponder is NSText))
         press(.return, in: panel)
         await waitUntil { fieldEditorOwner() === tasks.renameField && tasks.renameField != nil }
         typeText("Мусор", into: panel)
@@ -243,13 +246,13 @@ enum SelfTest {
         press(.delete, in: panel)
         press(.return, in: panel)
         check("S-005 Return on an empty title keeps the field open and says so",
-              tasks.editing == first && tasks.renameIsEmpty && firstTask?.title == "Купить батон")
+              tasks.editingTask == first && tasks.renameIsEmpty && firstTask?.title == "Купить батон")
         press(.escape, in: panel)
         sendKeyEquivalent("z", in: panel)
         check("S-007 ⌘Z undoes the rename", firstTask?.title == oldTitle)
         sendKeyEquivalent("z", shift: true, in: panel)
         check("S-007 ⇧⌘Z redoes the rename", firstTask?.title == "Купить батон")
-        tasks.select(first)
+        tasks.select(task: first)
         press(.return, in: panel)
         await waitUntil { fieldEditorOwner() === tasks.renameField && tasks.renameField != nil }
         typeText("Купить хлеб и молоко", into: panel)
@@ -263,6 +266,7 @@ enum SelfTest {
         while tasks.rows.count < 3 { tasks.add("Запасная задача \(tasks.rows.count)") }
         press(.down, in: panel)
         press(.down, in: panel)
+        press(.down, in: panel)
         let order = tasks.rows.map(\.uid)
         let doomed = order[1]
         let windowsBefore = NSApp.windows.filter(\.isVisible).count
@@ -273,7 +277,7 @@ enum SelfTest {
               && events(.deleted, doomed) == 1)
         check("S-006 no confirmation dialog", panel.attachedSheet == nil && NSApp.modalWindow == nil
               && NSApp.windows.filter(\.isVisible).count == windowsBefore && panel.isKeyWindow)
-        check("S-006 the neighbor is selected, so the next ⌘⌫ works at once", tasks.selection == order[2])
+        check("S-006 the neighbor is selected, so the next ⌘⌫ works at once", tasks.selectedTask == order[2])
         sendKeyEquivalent("z", in: panel)
         check("S-006 ⌘Z right after deleting brings it back to its old place", tasks.rows.map(\.uid) == order && doomedTask?.deletedAt == nil
               && events(.deleted, doomed) == 0)
@@ -303,14 +307,14 @@ enum SelfTest {
         // S-008
         let menu = FooterMenu.make(for: tasks)
         let items = menu.items.filter { !$0.isSeparatorItem }
-        check("S-008 the menu has Отменить, Повторить, Настройки…, Завершить Barlist",
-              items.map(\.title) == [tasks.undoManager.undoMenuItemTitle, tasks.undoManager.redoMenuItemTitle, "Настройки…", "Завершить Barlist"]
-              && items[0].title.hasPrefix("Отменить") && items[1].title.hasPrefix("Повторить"), "\(items.map(\.title))")
-        check("S-008 the menu shows ⌘Z, ⇧⌘Z, ⌘, and ⌘Q",
-              items.map(\.keyEquivalent) == ["z", "z", ",", "q"]
-              && items.map(\.keyEquivalentModifierMask) == [[.command], [.command, .shift], [.command], [.command]])
+        check("S-008 the menu has Новый проект, Отменить, Повторить, Настройки…, Завершить Barlist",
+              items.map(\.title) == ["Новый проект", tasks.undoManager.undoMenuItemTitle, tasks.undoManager.redoMenuItemTitle, "Настройки…", "Завершить Barlist"]
+              && items[1].title.hasPrefix("Отменить") && items[2].title.hasPrefix("Повторить"), "\(items.map(\.title))")
+        check("S-008 the menu shows ⇧⌘N, ⌘Z, ⇧⌘Z, ⌘, and ⌘Q",
+              items.map(\.keyEquivalent) == ["n", "z", "z", ",", "q"]
+              && items.map(\.keyEquivalentModifierMask) == [[.command, .shift], [.command], [.command, .shift], [.command], [.command]])
         check("S-008 Повторить is enabled exactly when there is something to redo",
-              items[0].isEnabled == tasks.undoManager.canUndo && items[1].isEnabled == tasks.undoManager.canRedo && items[1].isEnabled)
+              items[1].isEnabled == tasks.undoManager.canUndo && items[2].isEnabled == tasks.undoManager.canRedo && items[2].isEnabled)
         let menuButton = panel.contentView.flatMap { find(FooterMenuButton.MenuButton.self, in: $0) }
         check("S-008 the footer button is «Ещё действия», a menu button", menuButton?.accessibilityLabel() == "Ещё действия"
               && menuButton?.toolTip == "Ещё действия" && menuButton?.accessibilityRole() == .menuButton)
@@ -334,6 +338,223 @@ enum SelfTest {
         controller.close()
     }
 
+    // MARK: S-010 to S-014
+
+    private static func treeChecks(_ delegate: AppDelegate) async {
+        let controller = delegate.panel!
+        let panel = controller.panel!
+        let tasks = delegate.tasks
+        let store = tasks.store
+        let button = delegate.statusItem.item.button
+        func open() async {
+            if panel.isVisible { controller.close() }
+            try? await Task.sleep(for: .seconds(0.4))
+            button?.performClick(nil)
+            try? await Task.sleep(for: .seconds(0.3))
+            _ = await waitForKey(panel)
+        }
+        func fieldEditorOwner() -> NSTextField? {
+            (panel.firstResponder as? NSTextView)?.delegate as? NSTextField
+        }
+        func waitForRenameField() async {
+            await waitUntil { tasks.renameField != nil && fieldEditorOwner() === tasks.renameField }
+        }
+        var editingProject: UUID? { if case .project(let uid) = tasks.editing { uid } else { nil } }
+        /// The outline mirrors the controller once SwiftUI has run its update.
+        func outlineRows(_ outline: NSOutlineView?) -> [TreeItem] {
+            guard let outline else { return [] }
+            return (0..<outline.numberOfRows).compactMap { (outline.item(atRow: $0) as? TreeNode)?.item }
+        }
+
+        await open()
+        let outline = panel.contentView.flatMap { Snapshot.findOutline(in: $0) }
+        check("S-010 the tree is an NSOutlineView inside the SwiftUI panel (NSViewRepresentable)",
+              outline != nil && outline?.enclosingScrollView != nil && outline?.indentationPerLevel == 16,
+              "indent \(outline?.indentationPerLevel ?? -1)")
+        await waitUntil { outlineRows(outline) == tasks.visible }
+        check("S-010 «Входящие» is the first row, its tasks inside", outlineRows(outline).first == .inbox
+              && outlineRows(outline) == tasks.visible && tasks.visible.dropFirst().prefix(tasks.rows.count).allSatisfy(\.isTask),
+              "outline \(outlineRows(outline).count) rows, controller \(tasks.visible.count)")
+
+        // S-011: ⇧⌘N with nothing selected (focus in the add field).
+        sendKeyEquivalent("n", shift: true, in: panel)
+        await waitForRenameField()
+        let workUID = editingProject
+        check("S-011 ⇧⌘N with nothing selected adds a top-level project, its name ready to type",
+              workUID != nil && store.project(workUID)?.parent == nil && fieldEditorOwner() === tasks.renameField
+              && tasks.renameField?.accessibilityLabel() == "Название проекта")
+        press(.return, in: panel)
+        check("S-011 Return on an empty name keeps the field open and says so",
+              editingProject == workUID && tasks.renameIsEmpty && store.project(workUID)?.title == "")
+        typeText("Работа", into: panel)
+        press(.return, in: panel)
+        let work = workUID.map(TreeItem.project) ?? .inbox
+        check("S-011 Return saves the name and keeps the project selected",
+              store.project(workUID)?.title == "Работа" && tasks.editing == nil && tasks.selection == work
+              && tasks.undoManager.undoMenuItemTitle == "Отменить добавление проекта")
+
+        // S-011: inside the selected project.
+        sendKeyEquivalent("n", shift: true, in: panel)
+        await waitForRenameField()
+        let siteUID = editingProject
+        check("S-011 ⇧⌘N with a project selected adds the new one inside it, opened",
+              siteUID != nil && store.project(siteUID)?.parent?.uid == workUID && tasks.isExpanded(work))
+        typeText("Сайт", into: panel)
+        press(.return, in: panel)
+        let site = siteUID.map(TreeItem.project) ?? .inbox
+
+        // S-011: Esc on an empty name.
+        tasks.select(work)
+        sendKeyEquivalent("n", shift: true, in: panel)
+        await waitForRenameField()
+        let draft = editingProject
+        press(.escape, in: panel)
+        check("S-011 Esc on an empty name cancels the new project", draft != nil && store.project(draft) == nil
+              && tasks.editing == nil && panel.isVisible && !tasks.tree.contains(.project(draft!)))
+
+        // S-011: the footer menu item does the same.
+        tasks.select(work)
+        let newItem = FooterMenu.make(for: tasks).items.first { $0.title == "Новый проект" }
+        if let newItem, let action = newItem.action { NSApp.sendAction(action, to: newItem.target, from: newItem) }
+        await waitForRenameField()
+        let fromMenu = editingProject
+        check("S-011 «Новый проект» in the «…» menu starts a project, ⇧⌘N shown",
+              fromMenu != nil && store.project(fromMenu)?.parent?.uid == workUID
+              && newItem?.keyEquivalent == "n" && newItem?.keyEquivalentModifierMask == [.command, .shift])
+        press(.escape, in: panel)
+
+        // S-012: right-click a closed project, «Новый подпроект».
+        tasks.setExpanded(site, false)
+        await waitUntil { outlineRows(outline) == tasks.visible }
+        func rowMenu(_ item: TreeItem) -> NSMenu? {
+            guard let outline, let row = outlineRows(outline).firstIndex(of: item) else { return nil }
+            return outline.menuProvider?(row)
+        }
+        func newSubproject(in item: TreeItem, named title: String) async -> UUID? {
+            await waitUntil { outlineRows(outline) == tasks.visible }
+            guard let menuItem = rowMenu(item)?.items.first, let action = menuItem.action else {
+                print("NOTE no row menu for \(item): outline \(outlineRows(outline)) visible \(tasks.visible)")
+                return nil
+            }
+            NSApp.sendAction(action, to: menuItem.target, from: menuItem)
+            await waitForRenameField()
+            let uid = editingProject
+            typeText(title, into: panel)
+            press(.return, in: panel)
+            await waitUntil { outlineRows(outline) == tasks.visible }
+            return uid
+        }
+        let siteMenu = rowMenu(site)
+        check("S-012 right-click on a project selects it and offers «Новый подпроект» (⇧⌘N)",
+              siteMenu?.items.map(\.title) == ["Новый подпроект"] && tasks.selection == site
+              && siteMenu?.items.first?.keyEquivalentModifierMask == [.command, .shift])
+        if let menuItem = siteMenu?.items.first, let action = menuItem.action { NSApp.sendAction(action, to: menuItem.target, from: menuItem) }
+        await waitForRenameField()
+        let designUID = editingProject
+        check("S-012 the parent opens and the new subproject's name is ready to type",
+              designUID != nil && store.project(designUID)?.parent?.uid == siteUID && tasks.isExpanded(site)
+              && fieldEditorOwner() === tasks.renameField)
+        typeText("Дизайн", into: panel)
+        press(.return, in: panel)
+        let design = designUID.map(TreeItem.project) ?? .inbox
+        let iconsUID = await newSubproject(in: design, named: "Иконки")
+        let icons = iconsUID.map(TreeItem.project) ?? .inbox
+        let variantsUID = await newSubproject(in: icons, named: "Варианты")
+        let variants = variantsUID.map(TreeItem.project) ?? .inbox
+        let variantsRow = outline.map { outline in outlineRows(outline).firstIndex(of: variants) ?? -1 } ?? -1
+        check("S-012 five levels: Работа › Сайт › Дизайн › Иконки › Варианты, indented 16 pt each",
+              tasks.tree.level(of: variants) == 4 && variantsRow >= 0 && outline?.level(forRow: variantsRow) == 4
+              && Queries.path(of: store.project(variantsUID)) == "Работа / Сайт / Дизайн / Иконки / Варианты")
+
+        // S-013
+        tasks.select(variants)
+        await waitUntil { placeholder(tasks.addField) == "Добавить в Работа › Сайт › Дизайн › Иконки › Варианты" }
+        check("S-013 the add field names the selected project", placeholder(tasks.addField) == "Добавить в Работа › Сайт › Дизайн › Иконки › Варианты",
+              placeholder(tasks.addField) ?? "-")
+        press(.tab, in: panel)
+        check("S-013 Tab moves to the add field and keeps the project as the target",
+              fieldEditorOwner() === tasks.addField && tasks.selection == variants)
+        typeText("Нарисовать вариант", into: panel)
+        press(.return, in: panel)
+        let drawn = store.openTasks(in: store.project(variantsUID)).first
+        check("S-013 Return adds the task into that project, on screen", drawn?.title == "Нарисовать вариант"
+              && tasks.visible.contains(.task(drawn?.uid ?? UUID())) && fieldEditorOwner() === tasks.addField)
+        if let drawn { tasks.select(task: drawn.uid) }
+        check("S-013 a selected task in a project targets its project", tasks.addTarget?.uid == variantsUID)
+        tasks.focusNewTask()
+        await waitUntil { placeholder(tasks.addField) == "Новая задача" }
+        check("S-013 with nothing selected the field says «Новая задача»", placeholder(tasks.addField) == "Новая задача")
+        typeText("Во входящие", into: panel)
+        press(.return, in: panel)
+        check("S-013 with nothing selected the task goes to «Входящие»", tasks.rows.first?.title == "Во входящие"
+              && tasks.rows.first?.project == nil)
+
+        // S-014
+        func expanded(_ items: [TreeItem]) -> [Bool] { items.map(tasks.isExpanded) }
+        let chain = [work, site, design, icons, variants]
+        tasks.select(work)
+        press(.left, in: panel)
+        await waitUntil { outlineRows(outline) == tasks.visible }
+        check("S-014 ← closes the selected project", !tasks.isExpanded(work) && outline?.isItemExpanded(outline?.item(atRow: outlineRows(outline).firstIndex(of: work) ?? 0)) == false
+              && outlineRows(outline) == tasks.visible)
+        press(.right, in: panel)
+        await waitUntil { outlineRows(outline) == tasks.visible }
+        check("S-014 → opens it", tasks.isExpanded(work) && outlineRows(outline).contains(site))
+        press(.left, option: true, in: panel)
+        check("S-014 ⌥← closes the whole subtree", expanded(chain) == [false, false, false, false, false])
+        press(.right, option: true, in: panel)
+        await waitUntil { outlineRows(outline) == tasks.visible }
+        check("S-014 ⌥→ opens the whole subtree", expanded(chain) == [true, true, true, true, true]
+              && outlineRows(outline) == tasks.visible && outlineRows(outline).contains(.task(drawn?.uid ?? UUID())))
+        if let drawn { tasks.select(task: drawn.uid) }
+        press(.left, in: panel)
+        check("S-014 ← on a task goes to its project", tasks.selection == variants)
+        press(.left, in: panel)
+        press(.left, in: panel)
+        check("S-014 ← on a closed project goes to its parent", !tasks.isExpanded(variants) && tasks.selection == icons)
+        let reopened = try? BarlistSchema.container(url: Store.url)
+        let saved = chain.map { item in
+            reopened.flatMap { container in
+                (try? container.mainContext.fetch(FetchDescriptor<Project>()))?.first { $0.uid == item.uid }?.isExpanded
+            }
+        }
+        check("S-014 isExpanded is saved to the store", saved == [true, true, true, true, false], "\(saved)")
+
+        // S-014: Option-click on the triangle, as a real mouse click.
+        tasks.select(work)
+        press(.left, option: true, in: panel)
+        await waitUntil { outlineRows(outline) == tasks.visible }
+        optionClickTriangle(of: work, in: outline, rows: outlineRows(outline), window: panel)
+        await waitUntil { outlineRows(outline) == tasks.visible }
+        check("S-014 ⌥-click on a triangle opens the whole subtree", expanded(chain) == [true, true, true, true, true],
+              "\(expanded(chain))")
+        optionClickTriangle(of: work, in: outline, rows: outlineRows(outline), window: panel)
+        await waitUntil { outlineRows(outline) == tasks.visible }
+        check("S-014 ⌥-click again closes it all", expanded(chain) == [false, false, false, false, false],
+              "\(expanded(chain))")
+
+        controller.close()
+    }
+
+    /// A mouse down and up with Option held on a row's disclosure triangle.
+    private static func optionClickTriangle(of item: TreeItem, in outline: NSOutlineView?, rows: [TreeItem], window: NSWindow) {
+        guard let outline, let row = rows.firstIndex(of: item) else { return }
+        let frame = outline.frameOfOutlineCell(atRow: row)
+        let point = outline.convert(NSPoint(x: frame.midX, y: frame.midY), to: nil)
+        func event(_ type: NSEvent.EventType) -> NSEvent? {
+            NSEvent.mouseEvent(with: type, location: point, modifierFlags: .option, timestamp: ProcessInfo.processInfo.systemUptime,
+                               windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+        }
+        guard let down = event(.leftMouseDown), let up = event(.leftMouseUp) else { return }
+        // The view under the point (the outline's disclosure button) tracks the
+        // click itself and reads the Option key from the events. Sent to the
+        // view, not through NSApp: a synthetic click in a background app's
+        // panel counts as a first click and is dropped before the button.
+        guard let hit = window.contentView?.superview?.hitTest(point) else { return }
+        NSApp.postEvent(up, atStart: false)
+        hit.mouseDown(with: down)
+    }
+
     /// The last step: ⌘Q with the panel open quits for real (S-008).
     private static func quitWithCommandQ(_ delegate: AppDelegate, code: Int32) {
         exitCode = code
@@ -353,7 +574,7 @@ enum SelfTest {
     // MARK: Keys
 
     enum Key {
-        case `return`, escape, down, up, space, delete
+        case `return`, escape, down, up, space, delete, left, right, tab
 
         var code: UInt16 {
             switch self {
@@ -363,6 +584,9 @@ enum SelfTest {
             case .up: 126
             case .space: 49
             case .delete: 51
+            case .left: 123
+            case .right: 124
+            case .tab: 48
             }
         }
 
@@ -374,14 +598,18 @@ enum SelfTest {
             case .up: String(UnicodeScalar(NSUpArrowFunctionKey)!)
             case .space: " "
             case .delete: "\u{7f}"
+            case .left: String(UnicodeScalar(NSLeftArrowFunctionKey)!)
+            case .right: String(UnicodeScalar(NSRightArrowFunctionKey)!)
+            case .tab: "\t"
             }
         }
     }
 
     /// A real key press, through NSApp like one from the keyboard.
-    static func press(_ key: Key, command: Bool = false, in window: NSWindow) {
+    static func press(_ key: Key, command: Bool = false, option: Bool = false, in window: NSWindow) {
         var flags: NSEvent.ModifierFlags = command ? [.command] : []
-        if key == .down || key == .up { flags.insert([.numericPad, .function]) }
+        if option { flags.insert(.option) }
+        if [.down, .up, .left, .right].contains(key) { flags.insert([.numericPad, .function]) }
         post(characters: key.characters, code: key.code, flags: flags, to: window)
     }
 
@@ -392,7 +620,7 @@ enum SelfTest {
     }
 
     static func sendKeyEquivalent(_ key: String, shift: Bool = false, in window: NSWindow) {
-        let code: UInt16 = switch key { case "z": 6; case "q": 12; default: 0 }
+        let code: UInt16 = switch key { case "z": 6; case "q": 12; case "n": 45; default: 0 }
         post(characters: shift ? key.uppercased() : key, ignoring: key, code: code,
              flags: shift ? [.command, .shift] : [.command], to: window)
     }
@@ -403,6 +631,11 @@ enum SelfTest {
                                            charactersIgnoringModifiers: ignoring ?? characters, isARepeat: false, keyCode: code) else { return }
         // NSApp routes ⌘ keys through performKeyEquivalent first, as for a real key.
         if window.isKeyWindow { NSApp.sendEvent(event) } else if !flags.contains(.command) || !window.performKeyEquivalent(with: event) { window.sendEvent(event) }
+    }
+
+    /// What the add field shows when empty (an attributed placeholder, cut in the middle).
+    static func placeholder(_ field: NSTextField?) -> String? {
+        (field as? FittingTitleField)?.fullPlaceholder ?? field?.placeholderString
     }
 
     private static func find<T: NSView>(_ type: T.Type, in view: NSView) -> T? {

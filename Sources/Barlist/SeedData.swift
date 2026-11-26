@@ -39,14 +39,33 @@ enum SeedData {
         _ = task("Продлить паспорт", at: 3, created: 26)
         _ = task("Купить батарейки для мыши", at: 4, created: 30)
 
-        // Projects, one level of sub-projects.
-        let work = Project(title: "Работа", sortIndex: 0, createdAt: ago(200))
-        let site = Project(title: "Сайт", parent: work, sortIndex: 0, createdAt: ago(190))
-        let home = Project(title: "Дом", sortIndex: 1, createdAt: ago(180))
-        [work, site, home].forEach(context.insert)
+        // Projects, five levels deep under Работа (S-010, panel-tasks-deep), all
+        // closed: opening a project is something people do, not seed data.
+        func project(_ title: String, in parent: Project? = nil, at index: Int, created hours: Double) -> Project {
+            let project = Project(title: title, sortIndex: Double(index), createdAt: ago(hours))
+            context.insert(project)
+            project.parent = parent
+            return project
+        }
+        let work = project("Работа", at: 0, created: 200)
+        let site = project("Сайт", in: work, at: 0, created: 190)
+        let design = project("Дизайн", in: site, at: 0, created: 170)
+        let icons = project("Иконки", in: design, at: 0, created: 160)
+        let variants = project("Варианты для тёмной темы и высокого контраста", in: icons, at: 0, created: 150)
+        let hiring = project("Найм", in: work, at: 1, created: 140)
+        let home = project("Дом", at: 1, created: 180)
+        let repair = project("Ремонт ванной", in: home, at: 0, created: 120)
+        _ = project("Путешествие в Грузию осенью: билеты, жильё и маршрут по горам", at: 2, created: 110)
         _ = task("Подготовить квартальный отчёт", in: work, at: 0, created: 48)
         _ = task("Обновить главную страницу", in: site, at: 0, created: 40)
+        _ = task("Собрать отзывы клиентов для раздела «О нас»", in: site, at: 1, created: 39)
+        _ = task("Выбрать шрифт для заголовков", in: design, at: 0, created: 38)
+        _ = task("Нарисовать иконку корзины", in: icons, at: 0, created: 37)
+        _ = task("Проверить контраст иконок на тёмном фоне в режиме повышенной контрастности", in: variants, at: 0, created: 36)
+        _ = task("Сделать вариант для меню-бара", in: variants, at: 1, created: 35)
+        _ = task("Написать вакансию дизайнера", in: hiring, at: 0, created: 34)
         _ = task("Поменять фильтр в вытяжке", in: home, at: 0, created: 72)
+        _ = task("Выбрать плитку", in: repair, at: 0, created: 70)
 
         // Done and deleted: they live in History.
         let done = task("Оплатить интернет", at: 5, created: 50)
@@ -55,7 +74,7 @@ enum SeedData {
         let doneWork = task("Отправить счёт клиенту", in: work, at: 1, created: 60)
         doneWork.completedAt = ago(2)
         event(.completed, doneWork, ago(2))
-        let gone = task("Старая идея для блога", in: site, at: 1, created: 100)
+        let gone = task("Старая идея для блога", in: site, at: 2, created: 100)
         gone.deletedAt = ago(30)
         event(.deleted, gone, ago(30))
     }

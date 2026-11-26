@@ -1,7 +1,7 @@
 # Barlist stories
 
 Источник: [BRIEF.md](BRIEF.md), [research/menubar-todo.md](research/menubar-todo.md). Приложения-образца нет. Колонка `Screens:` называет страницы snapshot-режима:
-`panel-tasks`, `panel-tasks-empty`, `panel-tasks-deep` (дерево 5 уровней), `panel-edit`, `panel-footer-menu` (меню «…» открыто), `panel-history`, `panel-history-search`, `panel-menu` (контекстное меню), `settings`.
+`panel-tasks`, `panel-tasks-empty`, `panel-tasks-deep` (дерево 5 уровней), `panel-edit`, `panel-edit-project` (новый подпроект с полем названия), `panel-footer-menu` (меню «…» открыто), `panel-history`, `panel-history-search`, `panel-menu` (контекстное меню), `settings`.
 
 Метки проверки: `[snap]` снимок, `[unit]` юнит-тест, `[self]` self-test, `[manual]` человек должен попробовать сам.
 
@@ -138,48 +138,48 @@ As the user, I see «Входящие» first, then my projects as folders with 
 Screens: panel-tasks, panel-tasks-deep
 Depends: S-002
 Acceptance:
-- [self] Дерево построено на NSOutlineView через NSViewRepresentable.
-- [snap] У проекта иконка папки, треугольник и счётчик открытых задач справа.
-- [snap] Дерево глубиной 5 уровней читается в 360 pt: отступ 16 pt на уровень, длинные названия обрезаются многоточием посередине.
-- [unit] Выполненные и удалённые задачи в дереве не показываются.
-Status: todo
+- [x] [self] Дерево построено на NSOutlineView через NSViewRepresentable.
+- [x] [snap] У проекта иконка папки, треугольник и счётчик открытых задач справа. (panel-tasks; счётчик считает открытые задачи всего поддерева, ноль не показывается)
+- [x] [snap] Дерево глубиной 5 уровней читается в 360 pt: отступ 16 pt на уровень, длинные названия обрезаются многоточием посередине. (panel-tasks-deep)
+- [x] [unit] Выполненные и удалённые задачи в дереве не показываются.
+Status: done («Входящие» is a row with its own triangle; inside a project subprojects come first, then tasks. All M1 checks pass on the tree. Unverified by hand: real mouse clicks on rows and the circle inside outline cells, double-click to rename, VoiceOver reading the tree)
 
 ### S-011 Создать проект
 As the user, I press Shift-Command-N (or "New Project" in the footer menu) and a new project appears with its name ready to type.
 Screens: panel-edit
 Depends: S-010
 Acceptance:
-- [self] Если выбран проект, новый создаётся внутри него, иначе на верхнем уровне.
-- [self] Название сразу в режиме редактирования; Return сохраняет, Esc при пустом имени отменяет создание.
-Status: todo
+- [x] [self] Если выбран проект, новый создаётся внутри него, иначе на верхнем уровне.
+- [x] [self] Название сразу в режиме редактирования; Return сохраняет, Esc при пустом имени отменяет создание. (panel-edit-project; Return на пустом имени оставляет поле и пишет «Введите название проекта»)
+Status: done (Esc cancels the new project even after typing, since there is no old name to go back to; closing the panel or clicking away saves a typed name and drops an empty one. ⌘Z undoes it: «Отменить добавление проекта». Unverified by hand: a real ⇧⌘N from the keyboard)
 
 ### S-012 Создать подпроект внутри проекта
 As the user, I right-click a project and choose "New Subproject" to add a folder inside it.
 Screens: panel-menu
 Depends: S-011
 Acceptance:
-- [unit] У подпроекта `parent` указывает на родителя; глубина не ограничена (тест на 10 уровней).
-- [self] Родитель раскрывается, новый подпроект в режиме редактирования названия.
-Status: todo
+- [x] [unit] У подпроекта `parent` указывает на родителя; глубина не ограничена (тест на 10 уровней).
+- [x] [self] Родитель раскрывается, новый подпроект в режиме редактирования названия. (panel-menu; self-test builds 5 levels through the row menu)
+Status: done (right-click selects the row first, so the item shows ⇧⌘N truthfully; other rows offer «Новый проект». Unverified by hand: a real right-click, the self-test calls the outline's menu for the row)
 
 ### S-013 Добавить задачу в выбранный проект
 As the user, I select a project (or a task in it) and type in the top field; the task is added to that project.
 Screens: panel-tasks
 Depends: S-003, S-010
 Acceptance:
-- [snap] Подсказка в поле ввода называет проект, куда попадёт задача («Добавить в Работа › Сайт»).
-- [unit] Без выбора задача попадает во «Входящие» (`project == nil`).
-Status: todo
+- [x] [snap] Подсказка в поле ввода называет проект, куда попадёт задача («Добавить в Работа › Сайт»). (panel-tasks; panel-tasks-deep shows a long path cut in the middle)
+- [x] [unit] Без выбора задача попадает во «Входящие» (`project == nil`).
+Status: done (the self-test also adds into a selected project through Tab and the field. A click into the field keeps the selection as the target; opening the panel clears it, so a fresh open adds to «Входящие». Unverified by hand: a real click into the field)
 
 ### S-014 Раскрыть и свернуть проект
 As the user, I click a triangle or press Right / Left to expand or collapse a project; Option expands or collapses the whole subtree.
 Screens: panel-tasks-deep
 Depends: S-010
 Acceptance:
-- [self] → раскрывает, ← сворачивает; ← на задаче или свёрнутом проекте переходит к родителю.
-- [self] ⌥→ / ⌥← и ⌥-клик по треугольнику действуют на всё поддерево.
-- [unit] `isExpanded` сохраняется и восстанавливается после перезапуска.
-Status: todo
+- [x] [self] → раскрывает, ← сворачивает; ← на задаче или свёрнутом проекте переходит к родителю.
+- [x] [self] ⌥→ / ⌥← и ⌥-клик по треугольнику действуют на всё поддерево. (the ⌥-click is a mouse down and up with Option sent to the triangle button itself; a synthetic click through NSApp is dropped as a first click in a background app)
+- [x] [unit] `isExpanded` сохраняется и восстанавливается после перезапуска.
+Status: done (double-click on a project also opens or closes it, as in Finder; «Входящие» remembers its triangle in UserDefaults. Unverified by hand: a real ⌥-click with the mouse)
 
 ### S-015 Переименовать проект
 As the user, I select a project and press Return to rename it inline.

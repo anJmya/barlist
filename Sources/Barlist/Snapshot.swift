@@ -12,7 +12,8 @@ import SwiftUI
 /// APP_SNAPSHOT_PAGES=panel-tasks limits the pages.
 enum Snapshot {
     /// Page names from docs/STORIES.md ("Screens:"), plus the icon itself.
-    static let pages = ["panel-tasks", "panel-tasks-empty", "panel-edit", "panel-footer-menu", "status-item"]
+    static let pages = ["panel-tasks", "panel-tasks-empty", "panel-tasks-deep", "panel-edit", "panel-edit-project",
+                        "panel-footer-menu", "panel-menu", "status-item"]
 
     static func runIfRequested(delegate: AppDelegate) {
         let env = ProcessInfo.processInfo.environment
@@ -70,28 +71,54 @@ enum Snapshot {
         controller.close()
         controller.show(below: delegate.statusItem.anchor)
         try? await Task.sleep(for: .seconds(0.4))
+        func project(_ title: String) -> TreeItem? {
+            tasks.tree.projects.values.first { $0.title == title }.map { .project($0.uid) }
+        }
+        let work = project("Работа")
         switch page {
         case "panel-tasks":
             // S-004: the second task was just done and waits out its grace period.
             tasks.grace = .seconds(3_600)
-            // and the first is selected, as after ↓ from the field.
             if tasks.rows.count > 1 { tasks.toggleComplete(tasks.rows[1].uid) }
-            if let first = tasks.rows.first { tasks.select(first.uid) }
+            // S-010, S-013: Работа is open and Сайт selected, so the field names it.
+            if let work { tasks.setExpanded(work, true) }
+            tasks.select(project("Сайт"))
+        case "panel-tasks-deep":
+            // S-010, S-014: «Входящие» closed, Работа open five levels down (⌥→).
+            tasks.setExpanded(.inbox, false)
+            if let work { tasks.setExpanded(work, true, subtree: true) }
+            if let deep = tasks.tree.tasks.values.first(where: { $0.title.hasPrefix("Сделать вариант") }) {
+                tasks.select(task: deep.uid)
+            }
         case "panel-edit":
-            if let first = tasks.rows.first { tasks.select(first.uid); tasks.beginRename(first.uid) }
+            if let first = tasks.rows.first { tasks.select(task: first.uid); tasks.beginRename(first.uid) }
+        case "panel-edit-project":
+            // S-011, S-012: a new subproject in Работа, its name ready to type.
+            tasks.setExpanded(.inbox, false)
+            if case .project(let uid)? = work { tasks.newSubproject(in: uid) }
+        case "panel-menu":
+            tasks.select(work)
         default: break
         }
         try? await Task.sleep(for: .seconds(0.6))
-        if page == "panel-footer-menu" {
-            captureWithMenu(controller.panel, to: path)
-        } else {
-            capture(to: path, window: controller.panel)
+        switch page {
+        case "panel-footer-menu": captureWithMenu(controller.panel, to: path)
+        case "panel-menu": captureWithContextMenu(on: work, in: controller.panel, tasks: tasks, to: path)
+        default: capture(to: path, window: controller.panel)
         }
         switch page {
         case "panel-tasks":
             tasks.undo()
             tasks.grace = .seconds(2)
+            if let work { tasks.setExpanded(work, false) }
+        case "panel-tasks-deep":
+            tasks.setExpanded(.inbox, true)
+            if let work { tasks.setExpanded(work, false, subtree: true) }
         case "panel-edit": tasks.cancelRename()
+        case "panel-edit-project":
+            tasks.cancelRename()
+            tasks.setExpanded(.inbox, true)
+            if let work { tasks.setExpanded(work, false) }
         case "panel-tasks-empty": tasks.use(real)
         default: break
         }
@@ -121,6 +148,32 @@ enum Snapshot {
         button.performClick(nil)
         FooterMenuButton.MenuButton.onMenuOpen = nil
         openMenu = nil
+    }
+
+    /// Right-click on a row: its context menu (S-012), captured over the panel.
+    private static func captureWithContextMenu(on item: TreeItem?, in panel: NSWindow, tasks: TaskListController, to path: String) {
+        guard let outline = panel.contentView.flatMap({ findOutline(in: $0) }),
+              let row = (0..<outline.numberOfRows).first(where: { (outline.item(atRow: $0) as? TreeNode)?.item == item }),
+              let menu = outline.menuProvider?(row) else {
+            print("SNAPSHOT no row menu for \(path)")
+            return
+        }
+        openMenu = menu
+        let timer = Timer(timeInterval: 0.5, repeats: false) { _ in
+            MainActor.assumeIsolated {
+                captureRegion(around: panel, to: path)
+                openMenu?.cancelTracking()
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        let rect = outline.rect(ofRow: row)
+        defer { openMenu = nil }
+        menu.popUp(positioning: nil, at: NSPoint(x: rect.minX + 120, y: rect.maxY), in: outline)
+    }
+
+    static func findOutline(in view: NSView) -> TreeOutlineView? {
+        if let outline = view as? TreeOutlineView { return outline }
+        return view.subviews.lazy.compactMap { findOutline(in: $0) }.first
     }
 
     private static func findMenuButton(in view: NSView) -> FooterMenuButton.MenuButton? {

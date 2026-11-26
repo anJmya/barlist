@@ -2,24 +2,40 @@ import AppKit
 import BarlistKit
 import SwiftData
 
-/// Selection, inline rename, the 2-second completion grace and the keyboard
-/// for one list of tasks. It only calls `TaskStore` for changes, so the
-/// rules stay in BarlistKit. The SwiftUI «Входящие» list draws `rows`;
-/// the NSOutlineView tree (M2) can drive the same controller.
+/// Selection, inline editing, the 2-second completion grace, expansion and
+/// the keyboard for the Tasks tree (S-003 to S-014). It only calls
+/// `TaskStore` for changes, so the rules stay in BarlistKit. `TaskTreeView`
+/// (an NSOutlineView) draws `tree` and reports clicks back here.
 @Observable
 final class TaskListController {
     private(set) var store: TaskStore
-    /// What the list shows: open tasks plus tasks still in their grace period.
-    private(set) var rows: [TaskItem] = []
-    private(set) var selection: UUID?
-    /// The task whose title is being edited inline (S-005).
-    private(set) var editing: UUID?
+    /// What the page shows: «Входящие», projects, open tasks and tasks still in their grace.
+    private(set) var tree = TaskTree()
+    /// The rows on screen, top to bottom.
+    private(set) var visible: [TreeItem] = [.inbox]
+    /// The tasks of «Входящие» on screen, in order (the M1 list).
+    var rows: [TaskItem] { tree.children(of: .inbox).compactMap { $0.uid.flatMap(tree.task) } }
+    /// Nothing at all yet: no tasks in «Входящие» and no projects.
+    var isEmpty: Bool { tree.children(of: nil).count == 1 && tree.children(of: .inbox).isEmpty }
+    private(set) var selection: TreeItem?
+    var selectedTask: UUID? { if case .task(let uid) = selection { uid } else { nil } }
+    /// The row whose title is being edited inline (S-005, S-011).
+    private(set) var editing: TreeItem?
+    var editingTask: UUID? { if case .task(let uid) = editing { uid } else { nil } }
+    /// A project made with ⇧⌘N that has no name yet (S-011).
+    private(set) var newProject: UUID?
     /// Return on an empty title keeps the field open and says so (S-005 States).
     private(set) var renameIsEmpty = false
     /// Changes on every rename, so the row focuses its field even when SwiftUI keeps it.
     private(set) var renameRequest = 0
     /// Done tasks that stay in the list until their grace period ends (S-004).
     private(set) var completing: Set<UUID> = []
+    /// «Входящие» has no model of its own; its triangle is remembered here.
+    var inboxExpanded: Bool = TaskListController.savedInboxExpanded {
+        didSet { if !Store.isOverridden { UserDefaults.standard.set(inboxExpanded, forKey: "tree.inboxExpanded") } }
+    }
+    /// Changes after every reload; the outline view compares trees then.
+    private(set) var version = 0
     /// How long a done task stays in the list. Snapshots make it longer.
     @ObservationIgnored var grace: Duration = .seconds(2)
     /// Settings opens through SwiftUI's action, which the panel content hands over.
@@ -32,6 +48,10 @@ final class TaskListController {
     @ObservationIgnored private var graceTasks: [UUID: Task<Void, Never>] = [:]
     @ObservationIgnored private var wantsAddFocus = false
 
+    private static var savedInboxExpanded: Bool {
+        Store.isOverridden ? true : (UserDefaults.standard.object(forKey: "tree.inboxExpanded") as? Bool ?? true)
+    }
+
     init(store: TaskStore) {
         self.store = store
         attach(store)
@@ -43,6 +63,7 @@ final class TaskListController {
         self.store = store
         selection = nil
         editing = nil
+        newProject = nil
         attach(store)
     }
 
@@ -57,21 +78,41 @@ final class TaskListController {
     // MARK: Rows
 
     func reload() {
-        let previousIndex = selection.flatMap { uid in rows.firstIndex { $0.uid == uid } }
+        let previousIndex = selection.flatMap { visible.firstIndex(of: $0) }
         completing = completing.filter { uid in
             guard let task = store.task(uid) else { return false }
             return task.completedAt != nil && task.deletedAt == nil
         }
-        let held = completing.compactMap { store.task($0) }
-        rows = Ordering.sorted(store.openTasks() + held)
-        if let selected = selection, !rows.contains(where: { $0.uid == selected }) {
+        tree = store.tree(holding: completing)
+        visible = tree.visibleRows(isExpanded: isExpanded)
+        if let selected = selection, !visible.contains(selected) {
             // The selected row left: select its neighbor, so the next ⌘⌫ or Space works at once.
-            selection = previousIndex.flatMap { rows.isEmpty ? nil : rows[min($0, rows.count - 1)].uid }
+            selection = previousIndex.map { visible[min($0, visible.count - 1)] }
         }
-        if let editing, !rows.contains(where: { $0.uid == editing }) { self.editing = nil }
+        if let editing, !tree.contains(editing) {
+            self.editing = nil
+            if case .project(let uid) = editing, uid == newProject { newProject = nil }
+        }
+        version += 1
     }
 
     func isCompleted(_ task: TaskItem) -> Bool { task.completedAt != nil }
+
+    func isExpanded(_ item: TreeItem) -> Bool {
+        switch item {
+        case .inbox: inboxExpanded
+        case .project(let uid): tree.project(uid)?.isExpanded ?? false
+        case .task: false
+        }
+    }
+
+    func title(of item: TreeItem) -> String {
+        switch item {
+        case .inbox: "Входящие"
+        case .project(let uid): tree.project(uid)?.title ?? ""
+        case .task(let uid): tree.task(uid)?.title ?? ""
+        }
+    }
 
     // MARK: Focus
 
@@ -79,6 +120,11 @@ final class TaskListController {
     func focusNewTask() {
         finishRename()
         selection = nil
+        focusAddField()
+    }
+
+    /// Focus in the add field, keeping the selection as the place new tasks go (S-013).
+    func focusAddField() {
         guard let addField, let window = addField.window else {
             wantsAddFocus = true
             return
@@ -91,7 +137,7 @@ final class TaskListController {
 
     /// Called when the add field joins a window, for a focus asked before it existed.
     func addFieldAppeared() {
-        if wantsAddFocus { focusNewTask() }
+        if wantsAddFocus { focusAddField() }
     }
 
     /// The list takes the keyboard: no text field is editing.
@@ -99,32 +145,63 @@ final class TaskListController {
         if let window, window.firstResponder is NSText { window.makeFirstResponder(nil) }
     }
 
-    func select(_ uid: UUID?) {
-        if let editing, editing != uid { commitRename() }
-        selection = uid
+    func select(_ item: TreeItem?) {
+        if let editing, editing != item { finishRename() }
+        selection = item
         focusList()
     }
 
+    func select(task uid: UUID?) { select(uid.map(TreeItem.task)) }
+
     func moveSelection(by step: Int) {
-        guard !rows.isEmpty else { return }
-        guard let current = selection, let index = rows.firstIndex(where: { $0.uid == current }) else {
-            if step > 0 { select(rows[0].uid) }
+        guard !visible.isEmpty else { return }
+        guard let current = selection, let index = visible.firstIndex(of: current) else {
+            if step > 0 { select(visible[0]) }
             return
         }
         let next = index + step
         if next < 0 {
             focusNewTask()
-        } else if next < rows.count {
-            selection = rows[next].uid
+        } else if next < visible.count {
+            selection = visible[next]
         }
     }
 
-    // MARK: S-003 Add
+    // MARK: S-003, S-013 Add
 
-    /// Return in «Новая задача». Returns true when a task was added.
+    /// Where a new task goes: the selected project, the project of the
+    /// selected task, or «Входящие» (nil).
+    var addTarget: Project? {
+        switch selection {
+        case .project(let uid): tree.project(uid)
+        case .task(let uid): tree.task(uid)?.project
+        default: nil
+        }
+    }
+
+    /// «Новая задача», or «Добавить в Работа › Сайт» when a project is the target.
+    var addPlaceholder: String {
+        // A new project has no name yet: name the project it is in.
+        guard let target = addTarget.flatMap({ $0.title.isEmpty ? $0.parent : $0 }) else { return "Новая задача" }
+        return "Добавить в \(Queries.path(of: target, separator: " › "))"
+    }
+
+    /// Return in the add field. Returns true when a task was added.
     @discardableResult
     func add(_ text: String) -> Bool {
-        guard store.add(text) != nil else { return false }
+        // An empty field: Return does nothing and shows no error.
+        guard TaskStore.cleanTitle(text) != nil else { return false }
+        let target = addTarget
+        // The new task must be on screen: open its project and the projects above it.
+        if let target {
+            var chain: [UUID] = []
+            var node: Project? = target
+            while let current = node { chain.append(current.uid); node = current.parent }
+            store.setExpanded(chain, true)
+        } else {
+            inboxExpanded = true
+        }
+        guard store.add(text, to: target) != nil else { return false }
         announce("Задача добавлена")
         return true
     }
@@ -165,14 +242,18 @@ final class TaskListController {
         reload()
     }
 
-    // MARK: S-005 Rename
+    // MARK: S-005 Rename, S-011 name a new project
 
     func beginRename(_ uid: UUID? = nil) {
-        guard let uid = uid ?? selection, rows.contains(where: { $0.uid == uid }) else { return }
-        if let editing, editing != uid { commitRename() }
-        selection = uid
+        guard let uid = uid ?? selectedTask, tree.task(uid) != nil else { return }
+        beginEditing(.task(uid))
+    }
+
+    private func beginEditing(_ item: TreeItem) {
+        if let editing, editing != item { finishRename() }
+        selection = item
         renameIsEmpty = false
-        editing = uid
+        editing = item
         renameRequest += 1
         // The row shows its field on the next SwiftUI update; `renameFieldAppeared` focuses it.
     }
@@ -189,27 +270,39 @@ final class TaskListController {
     /// Return in the rename field. An empty title keeps the field open.
     @discardableResult
     func commitRename(_ text: String? = nil) -> Bool {
-        guard let uid = editing else { return true }
+        guard let item = editing else { return true }
         let title = text ?? renameField?.stringValue ?? ""
-        guard store.rename(uid, to: title) else {
+        let saved: Bool = switch item {
+        case .task(let uid): store.rename(uid, to: title)
+        case .project(let uid) where uid == newProject: store.finishNewProject(uid, title: title)
+        default: true
+        }
+        guard saved else {
             renameIsEmpty = true
             return false
         }
+        if case .project = item { newProject = nil }
         endRename()
         return true
     }
 
-    /// Esc in the rename field: the old title stays.
+    /// Esc in the rename field: the old title stays; a new project goes away.
     func cancelRename() {
-        guard editing != nil else { return }
+        guard let item = editing else { return }
         endRename()
+        if case .project(let uid) = item, uid == newProject {
+            newProject = nil
+            selection = tree.parent(of: item) == .inbox ? nil : tree.parent(of: item)
+            store.discardNewProject(uid)
+        }
     }
 
     /// The field lost focus (a click elsewhere) or the panel closed: save,
-    /// as Finder does. An empty title there keeps the old one.
+    /// as Finder does. An empty title there keeps the old one, and an
+    /// unnamed new project goes away.
     func finishRename() {
         guard editing != nil else { return }
-        if !commitRename() { endRename() }
+        if !commitRename() { cancelRename() }
     }
 
     private func endRename() {
@@ -219,14 +312,62 @@ final class TaskListController {
         renameField = nil
     }
 
+    // MARK: S-011, S-012 New project
+
+    /// ⇧⌘N or «Новый проект»: inside the selected project, else at the top level.
+    func newProjectCommand() {
+        if case .project(let uid) = selection { newSubproject(in: uid) } else { newSubproject(in: nil) }
+    }
+
+    /// «Новый подпроект» on a project, or a top-level project for nil.
+    func newSubproject(in parent: UUID?) {
+        finishRename()
+        let project = store.beginNewProject(in: parent)
+        newProject = project.uid
+        reload()
+        beginEditing(.project(project.uid))
+    }
+
     // MARK: S-006 Delete
 
     func deleteSelected() {
-        guard let uid = selection else { return }
-        if editing == uid { cancelRename() }
+        guard let uid = selectedTask else { return }
+        if editing == .task(uid) { cancelRename() }
         graceTasks[uid]?.cancel()
         store.delete(uid)
         announce("Задача удалена")
+    }
+
+    // MARK: S-014 Expand and collapse
+
+    /// Opens or closes a project or «Входящие»; `subtree` does the same to every project under it.
+    func setExpanded(_ item: TreeItem, _ expanded: Bool, subtree: Bool = false) {
+        guard item.isContainer else { return }
+        let items = [item] + (subtree ? tree.descendantProjects(of: item) : [])
+        if items.contains(.inbox) { inboxExpanded = expanded }
+        store.setExpanded(items.compactMap { $0.isProject ? $0.uid : nil }, expanded)
+        if !expanded, let selection, tree.isDescendant(selection, of: item) {
+            if let editing, tree.isDescendant(editing, of: item) { finishRename() }
+            self.selection = item
+        }
+        reload()
+    }
+
+    /// → opens the selected project; ⌥→ its whole subtree.
+    func expandSelected(subtree: Bool) {
+        guard let item = selection, item.isContainer else { return }
+        setExpanded(item, true, subtree: subtree)
+    }
+
+    /// ← closes an open project; on a task or a closed project it goes to the parent.
+    /// ⌥← closes the whole subtree.
+    func collapseSelected(subtree: Bool) {
+        guard let item = selection else { return }
+        if item.isContainer, isExpanded(item) || subtree {
+            setExpanded(item, false, subtree: subtree)
+        } else if let parent = tree.parent(of: item) {
+            selection = parent
+        }
     }
 
     // MARK: S-007 Undo
@@ -236,7 +377,7 @@ final class TaskListController {
         let name = undoManager.undoActionName
         finishRename()
         store.undo()
-        reveal(store.lastUndoneTask)
+        reveal(store.lastUndone)
         announce("\(name.prefix(1).uppercased())\(name.dropFirst()) отменено")
     }
 
@@ -245,14 +386,14 @@ final class TaskListController {
         let name = undoManager.redoActionName
         finishRename()
         store.redo()
-        reveal(store.lastUndoneTask)
+        reveal(store.lastUndone)
         announce("\(name.prefix(1).uppercased())\(name.dropFirst()) повторено")
     }
 
-    /// Selects the row an undo touched, when it is in the list.
-    private func reveal(_ uid: UUID?) {
-        guard let uid, rows.contains(where: { $0.uid == uid }) else { return }
-        selection = uid
+    /// Selects the row an undo touched, when it is on screen.
+    private func reveal(_ item: TreeItem?) {
+        guard let item, visible.contains(item) else { return }
+        selection = item
         focusList()
     }
 
@@ -276,27 +417,36 @@ final class TaskListController {
         switch (event.keyCode, mods) {
         case (125, []): moveSelection(by: 1)                      // ↓
         case (126, []): moveSelection(by: -1)                     // ↑
-        case (49, []):                                            // Space
-            guard let selection else { return false }
-            toggleComplete(selection)
-        case (36, []), (76, []):                                  // Return, Enter
+        case (124, []), (124, [.option]):                         // →, ⌥→
             guard selection != nil else { return false }
+            expandSelected(subtree: mods == [.option])
+        case (123, []), (123, [.option]):                         // ←, ⌥←
+            guard selection != nil else { return false }
+            collapseSelected(subtree: mods == [.option])
+        case (49, []):                                            // Space
+            guard let task = selectedTask else { return false }
+            toggleComplete(task)
+        case (36, []), (76, []):                                  // Return, Enter
+            guard selectedTask != nil else { return false }
             beginRename()
         case (51, [.command]), (117, [.command]):                 // ⌘⌫, ⌘⌦
-            guard selection != nil else { return false }
+            guard selectedTask != nil else { return false }
             deleteSelected()
+        case (48, []):                                            // Tab: to the add field, target kept
+            focusAddField()
         default: return false
         }
         return true
     }
 
-    /// ⌘ shortcuts in the whole panel (S-007, S-008). The menu shows the same keys.
+    /// ⌘ shortcuts in the whole panel (S-007, S-008, S-011). The menus show the same keys.
     func handleKeyEquivalent(_ event: NSEvent) -> Bool {
         let mods = event.modifierFlags.intersection([.command, .shift, .option, .control])
         let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
         switch (key, mods) {
         case ("z", [.command]) where editing == nil: undo()
         case ("z", [.command, .shift]) where editing == nil: redo()
+        case ("n", [.command, .shift]): newProjectCommand()
         case ("q", [.command]): quit()
         case (",", [.command]): showSettings()
         default: return false

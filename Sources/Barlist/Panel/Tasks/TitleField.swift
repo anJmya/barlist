@@ -22,8 +22,7 @@ struct TitleField: NSViewRepresentable {
     var focusRequest = 0
 
     func makeNSView(context: Context) -> NSTextField {
-        let field = WindowAwareField(string: text)
-        field.placeholderString = placeholder
+        let field = FittingTitleField(string: text)
         field.setAccessibilityLabel(accessibilityLabel)
         field.isBordered = bordered
         field.isBezeled = bordered
@@ -34,6 +33,7 @@ struct TitleField: NSViewRepresentable {
         if !bordered { field.backgroundColor = .textBackgroundColor }
         field.focusRingType = .exterior
         field.font = .preferredFont(forTextStyle: .body)
+        Self.setPlaceholder(placeholder, on: field)
         field.usesSingleLineMode = true
         field.lineBreakMode = .byTruncatingTail
         field.cell?.isScrollable = true
@@ -50,12 +50,19 @@ struct TitleField: NSViewRepresentable {
 
     func updateNSView(_ field: NSTextField, context: Context) {
         context.coordinator.parent = self
+        if (field as? FittingTitleField)?.fullPlaceholder != placeholder { Self.setPlaceholder(placeholder, on: field) }
         if context.coordinator.focusRequest != focusRequest {
             context.coordinator.focusRequest = focusRequest
             if field.window != nil {
                 DispatchQueue.main.async { [onAppear] in onAppear?(field) }
             }
         }
+    }
+
+    /// A long placeholder («Добавить в Работа › Сайт › …») is cut in the middle,
+    /// so both ends of the path stay readable.
+    private static func setPlaceholder(_ text: String, on field: NSTextField) {
+        (field as? FittingTitleField)?.fullPlaceholder = text
     }
 
     func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
@@ -89,12 +96,43 @@ struct TitleField: NSViewRepresentable {
     }
 }
 
-/// Tells its owner when it lands in a window, so focus can be set then.
-private final class WindowAwareField: NSTextField {
+/// Tells its owner when it lands in a window, so focus can be set then,
+/// and fits its placeholder to its width with "…" in the middle.
+final class FittingTitleField: NSTextField {
     var onWindow: ((NSTextField) -> Void)?
+    /// The whole placeholder; `placeholderString` holds what fits.
+    var fullPlaceholder = "" {
+        didSet { if fullPlaceholder != oldValue { fitPlaceholder() } }
+    }
+    private var fittedWidth: CGFloat = -1
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         if window != nil { onWindow?(self) }
+    }
+
+    override func layout() {
+        super.layout()
+        if bounds.width != fittedWidth { fitPlaceholder() }
+    }
+
+    private func fitPlaceholder() {
+        fittedWidth = bounds.width
+        // The text area, less the caret's margin on each side.
+        let available = (cell?.titleRect(forBounds: bounds).width ?? bounds.width) - 4
+        let attributes: [NSAttributedString.Key: Any] = [.font: font ?? NSFont.systemFont(ofSize: NSFont.systemFontSize)]
+        func width(_ text: String) -> CGFloat { (text as NSString).size(withAttributes: attributes).width }
+        var fitted = fullPlaceholder
+        if available > 0, width(fitted) > available {
+            let characters = Array(fullPlaceholder)
+            var keep = characters.count - 1
+            repeat {
+                let head = String(characters.prefix(keep - keep / 2))
+                let tail = String(characters.suffix(keep / 2))
+                fitted = head + "…" + tail
+                keep -= 1
+            } while keep > 1 && width(fitted) > available
+        }
+        if placeholderString != fitted { placeholderString = fitted }
     }
 }

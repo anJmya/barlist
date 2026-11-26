@@ -2,10 +2,14 @@ import BarlistKit
 import SwiftUI
 
 /// One task: the circle (S-004) and the title, or the rename field (S-005).
-/// Takes plain values and closures, not a list, so the outline view in M2
-/// can host the same row in its cells.
+/// Takes plain values and closures, so the outline view (TaskTreeView) can
+/// host it in its cells; the outline draws the selection behind it.
 struct TaskRow: View {
     static let height: CGFloat = 28
+    /// With «Введите название…» under the field.
+    static let heightWithMessage: CGFloat = 48
+    /// The circle and the folder take the same width, so titles line up across levels.
+    static let iconWidth: CGFloat = 20
 
     let title: String
     let isDone: Bool
@@ -31,7 +35,7 @@ struct TaskRow: View {
                         .strikethrough(isDone)
                         .foregroundStyle(titleStyle)
                         .lineLimit(1)
-                        .truncationMode(.tail)
+                        .truncationMode(.middle)
                         .help(title)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -41,17 +45,10 @@ struct TaskRow: View {
                 Text("Введите название задачи")
                     .font(.caption)
                     .foregroundStyle(.red)
-                    .padding(.leading, Space.xxl)
+                    .padding(.leading, TaskRow.iconWidth + Space.sm)
                     .padding(.bottom, Space.xs)
             }
         }
-        .padding(.horizontal, Space.sm)
-        .background {
-            if isSelected && !isEditing {
-                RoundedRectangle(cornerRadius: Radius.row, style: .continuous).fill(Palette.accent)
-            }
-        }
-        .contentShape(Rectangle())
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
@@ -75,6 +72,7 @@ private struct CompletionCircle: View {
                 .font(.body)
                 .foregroundStyle(color)
                 .contentTransition(.symbolEffect(.replace))
+                .frame(width: TaskRow.iconWidth)
         }
         .buttonStyle(.plain)
         .help("Выполнить задачу (Space)")

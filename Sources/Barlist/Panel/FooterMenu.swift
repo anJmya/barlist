@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// The "…" menu in the panel's footer (S-008): every panel action that has
+/// The "…" menu in the panel's footer (S-008, S-011): every panel action that has
 /// no button of its own, with its shortcut. An AppKit menu, built fresh on
 /// each click, so titles like «Отменить удаление» and the enabled state are
 /// always current, and the self-test can read the real items.
@@ -12,6 +12,8 @@ enum FooterMenu {
         let menu = NSMenu(title: label)
         menu.autoenablesItems = false
         let undo = controller.undoManager
+        menu.addItem(item("Новый проект", key: "n", modifiers: [.command, .shift]) { controller.newProjectCommand() })
+        menu.addItem(.separator())
         menu.addItem(item(undo.undoMenuItemTitle, key: "z", enabled: undo.canUndo) { controller.undo() })
         menu.addItem(item(undo.redoMenuItemTitle, key: "z", modifiers: [.command, .shift], enabled: undo.canRedo) { controller.redo() })
         menu.addItem(.separator())
@@ -21,7 +23,7 @@ enum FooterMenu {
         return menu
     }
 
-    private static func item(_ title: String, key: String, modifiers: NSEvent.ModifierFlags = .command,
+    static func item(_ title: String, key: String, modifiers: NSEvent.ModifierFlags = .command,
                              enabled: Bool = true, action: @escaping () -> Void) -> NSMenuItem {
         let target = MenuAction(action)
         let item = NSMenuItem(title: title, action: #selector(MenuAction.run), keyEquivalent: key)
