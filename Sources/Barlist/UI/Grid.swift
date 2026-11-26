@@ -15,6 +15,18 @@ enum Space {
     static let margin: CGFloat = 20
 }
 
+/// Corner radii.
+enum Radius {
+    /// A selected row in the panel's list, like a source list selection.
+    static let row: CGFloat = 6
+}
+
+/// Durations and curves.
+enum Motion {
+    /// A row joins or leaves a list. Off with Reduce Motion (the caller checks).
+    static let rowChange = Animation.easeOut(duration: 0.2)
+}
+
 extension View {
     /// Marks an area (a page, a card, a sheet). Probes inside it must sit on
     /// the 4 pt grid and at least `inset` from its edges.

@@ -1,5 +1,7 @@
 import AppKit
 import IOKit.pwr_mgt
+import BarlistKit
+import SwiftData
 import SwiftUI
 
 /// Screenshot mode for agents (tools/snap.sh).
@@ -10,7 +12,7 @@ import SwiftUI
 /// APP_SNAPSHOT_PAGES=panel-tasks limits the pages.
 enum Snapshot {
     /// Page names from docs/STORIES.md ("Screens:"), plus the icon itself.
-    static let pages = ["panel-tasks", "status-item"]
+    static let pages = ["panel-tasks", "panel-tasks-empty", "panel-edit", "panel-footer-menu", "status-item"]
 
     static func runIfRequested(delegate: AppDelegate) {
         let env = ProcessInfo.processInfo.environment
@@ -45,9 +47,7 @@ enum Snapshot {
                         // tools/snap.sh captures the real menu bar around the icon from outside the sandbox.
                         if mode == "light" { await handOffMenuBarCapture(status, dir: dir) }
                     default:
-                        controller.show(below: status.anchor)
-                        try? await Task.sleep(for: .seconds(0.8))
-                        capture(to: "\(dir)/\(page)-\(mode).png", window: controller.panel)
+                        await showPanel(page, delegate: delegate, to: "\(dir)/\(page)-\(mode).png")
                     }
                 }
             }
@@ -55,6 +55,92 @@ enum Snapshot {
             print("SNAPSHOT done \(dir)")
             NSApp.terminate(nil)
         }
+    }
+
+    /// Opens the panel in the state a page shows, captures it, and puts the
+    /// state back, so every page starts from the same seeded list.
+    private static func showPanel(_ page: String, delegate: AppDelegate, to path: String) async {
+        let controller = delegate.panel!
+        let tasks = delegate.tasks
+        let real = tasks.store
+        if page == "panel-tasks-empty", let empty = try? BarlistSchema.container() {
+            emptyContainer = empty
+            tasks.use(TaskStore(context: empty.mainContext))
+        }
+        controller.close()
+        controller.show(below: delegate.statusItem.anchor)
+        try? await Task.sleep(for: .seconds(0.4))
+        switch page {
+        case "panel-tasks":
+            // S-004: the second task was just done and waits out its grace period.
+            tasks.grace = .seconds(3_600)
+            // and the first is selected, as after ↓ from the field.
+            if tasks.rows.count > 1 { tasks.toggleComplete(tasks.rows[1].uid) }
+            if let first = tasks.rows.first { tasks.select(first.uid) }
+        case "panel-edit":
+            if let first = tasks.rows.first { tasks.select(first.uid); tasks.beginRename(first.uid) }
+        default: break
+        }
+        try? await Task.sleep(for: .seconds(0.6))
+        if page == "panel-footer-menu" {
+            captureWithMenu(controller.panel, to: path)
+        } else {
+            capture(to: path, window: controller.panel)
+        }
+        switch page {
+        case "panel-tasks":
+            tasks.undo()
+            tasks.grace = .seconds(2)
+        case "panel-edit": tasks.cancelRename()
+        case "panel-tasks-empty": tasks.use(real)
+        default: break
+        }
+        controller.close()
+    }
+
+    private static var emptyContainer: ModelContainer?
+    private static var openMenu: NSMenu?
+
+    /// Opens the "…" menu and captures the panel with the menu over it,
+    /// from a timer that runs while the menu tracks.
+    private static func captureWithMenu(_ panel: NSWindow, to path: String) {
+        guard let button = panel.contentView.flatMap({ findMenuButton(in: $0) }) else {
+            print("SNAPSHOT no menu button for \(path)")
+            return
+        }
+        FooterMenuButton.MenuButton.onMenuOpen = { menu in
+            openMenu = menu
+            let timer = Timer(timeInterval: 0.5, repeats: false) { _ in
+                MainActor.assumeIsolated {
+                    captureRegion(around: panel, to: path)
+                    openMenu?.cancelTracking()
+                }
+            }
+            RunLoop.main.add(timer, forMode: .common)
+        }
+        button.performClick(nil)
+        FooterMenuButton.MenuButton.onMenuOpen = nil
+        openMenu = nil
+    }
+
+    private static func findMenuButton(in view: NSView) -> FooterMenuButton.MenuButton? {
+        if let button = view as? FooterMenuButton.MenuButton { return button }
+        return view.subviews.lazy.compactMap { findMenuButton(in: $0) }.first
+    }
+
+    /// The panel's rect on screen, menu included: the menu opens inside the
+    /// panel, so the shot shows no other app.
+    private static func captureRegion(around panel: NSWindow, to path: String) {
+        guard let main = NSScreen.screens.first else { return }
+        let rect = CGRect(x: panel.frame.minX, y: main.frame.maxY - panel.frame.maxY,
+                          width: panel.frame.width, height: panel.frame.height)
+        GridProbes.shared.write(to: path.replacingOccurrences(of: ".png", with: "-layout.json"), window: panel.contentView?.bounds.size ?? .zero)
+        let shot = Process()
+        shot.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+        shot.arguments = ["-x", "-R", "\(Int(rect.minX)),\(Int(rect.minY)),\(Int(rect.width)),\(Int(rect.height))", path]
+        try? shot.run()
+        shot.waitUntilExit()
+        print(FileManager.default.fileExists(atPath: path) ? "SNAPSHOT \(path) (panel and menu)" : "SNAPSHOT \(path) failed")
     }
 
     /// The status item's own image, drawn the way the menu bar draws a

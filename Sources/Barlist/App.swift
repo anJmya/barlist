@@ -31,6 +31,10 @@ struct BarlistApp: App {
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let model = AppModel()
+    /// The actions on tasks and their undo stack. Lives as long as the app,
+    /// so ⌘Z still works after the panel closes and opens again (S-007).
+    private(set) lazy var tasks = TaskListController(
+        store: TaskStore(context: (model.container ?? Store.emptyContainer).mainContext))
     private(set) var panel: PanelController!
     private(set) var statusItem: StatusItemController!
 
@@ -38,13 +42,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Info.plist says LSUIElement; a binary started from a terminal still needs telling.
         NSApp.setActivationPolicy(.accessory)
         SeedData.insertIfRequested(into: model)
-        let content = PanelContentView()
+        let content = PanelContentView(controller: tasks)
             .environment(model)
             .modelContainer(model.container ?? Store.emptyContainer)
             .themed()
             .overlay { if GridOverlay.enabled { GridOverlay() } }
         panel = PanelController(content: content)
         statusItem = StatusItemController(panel: panel)
+        panel.panel.listKeyHandler = { [tasks] in tasks.handleListKey($0) }
+        panel.panel.keyEquivalentHandler = { [tasks] in tasks.handleKeyEquivalent($0) }
+        panel.onContentVisibilityChange = { [tasks] open in
+            if open { tasks.panelDidOpen() } else { tasks.panelDidClose() }
+        }
 
         SelfTest.runIfRequested(delegate: self)
         Snapshot.runIfRequested(delegate: self)

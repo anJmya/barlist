@@ -1,7 +1,7 @@
 # Barlist stories
 
 Источник: [BRIEF.md](BRIEF.md), [research/menubar-todo.md](research/menubar-todo.md). Приложения-образца нет. Колонка `Screens:` называет страницы snapshot-режима:
-`panel-tasks`, `panel-tasks-empty`, `panel-tasks-deep` (дерево 5 уровней), `panel-edit`, `panel-history`, `panel-history-search`, `panel-menu` (контекстное меню), `settings`.
+`panel-tasks`, `panel-tasks-empty`, `panel-tasks-deep` (дерево 5 уровней), `panel-edit`, `panel-footer-menu` (меню «…» открыто), `panel-history`, `panel-history-search`, `panel-menu` (контекстное меню), `settings`.
 
 Метки проверки: `[snap]` снимок, `[unit]` юнит-тест, `[self]` self-test, `[manual]` человек должен попробовать сам.
 
@@ -39,96 +39,96 @@ As the user, I type a title in the field at the top of the panel and press Retur
 Screens: panel-tasks, panel-tasks-empty
 Depends: S-002
 Acceptance:
-- [self] При открытии панели фокус сразу в поле ввода, печатать можно без клика.
-- [self] Return добавляет задачу и очищает поле, фокус остаётся в нём для следующей.
-- [unit] Пустая строка или одни пробелы задачу не создают.
-- [unit] Создание пишет TaskEvent `created`.
-- [snap] Пустой список показывает пустое состояние с подсказкой, как добавить первую задачу.
+- [x] [self] При открытии панели фокус сразу в поле ввода, печатать можно без клика. (настоящие нажатия клавиш через NSApp.sendEvent)
+- [x] [self] Return добавляет задачу и очищает поле, фокус остаётся в нём для следующей.
+- [x] [unit] Пустая строка или одни пробелы задачу не создают.
+- [x] [unit] Создание пишет TaskEvent `created`.
+- [x] [snap] Пустой список показывает пустое состояние с подсказкой, как добавить первую задачу. (panel-tasks-empty)
 UX:
 - Flow: открыть панель (клик или хоткей) -> поле «Новая задача» уже в фокусе -> ввести текст -> Return добавляет задачу сверху, поле очищено, фокус остаётся -> Esc очищает поле, второй Esc закрывает панель; ⌘Z отменяет добавление
 - Surface: поле в строке над списком (inline, добавляет одну строку в список на экране)
 - States: пусто: значок галочки, «Задач нет» и «Напишите задачу в поле выше и нажмите Return»; пустой ввод: Return ничего не делает и не показывает ошибку; длинное название обрезается в строке, полный текст в подсказке
 - Words: плейсхолдер «Новая задача»; пункт меню «Отменить добавление задачи»
 - Access: VoiceOver «Новая задача, текстовое поле»; после добавления объявляется «Задача добавлена»
-Status: todo
+Status: done (self-test also covers Esc clearing the field and the second Esc closing the panel; unverified by hand: the VoiceOver announcement and the tooltip on a long title)
 
 ### S-004 Отметить задачу выполненной
 As the user, I click the circle next to a task (or press Space on a selected task) and it is marked done.
 Screens: panel-tasks
 Depends: S-003
 Acceptance:
-- [snap] Кружок заполняется акцентным цветом, название зачёркнуто.
-- [self] Через 2 секунды строка уходит из списка, повторный клик за это время снимает отметку.
-- [unit] Ставится `completedAt` и пишется TaskEvent `completed`; снятие пишет `uncompleted`.
+- [x] [snap] Кружок заполняется акцентным цветом, название зачёркнуто. (panel-tasks, вторая строка)
+- [x] [self] Через 2 секунды строка уходит из списка, повторный клик за это время снимает отметку. (Space и действие кружка; клик мышью по кружку не проверен)
+- [x] [unit] Ставится `completedAt` и пишется TaskEvent `completed`; снятие пишет `uncompleted`.
 UX:
 - Flow: клик по кружку или Space на выделенной задаче -> кружок заполнен, название зачёркнуто -> через 2 с строка уходит -> до этого повторный клик или Space возвращает в работу; после ухода ⌘Z
 - Surface: inline, кружок в строке (одно значение на экране)
 - States: выполнена: заполненный кружок с галочкой и зачёркнутое название (не только цвет); последняя задача ушла: пустое состояние из S-003
 - Words: подсказка кружка «Выполнить задачу (Space)»; пункт меню «Отменить выполнение»
 - Access: кружок — кнопка с меткой «Выполнить» и значением «выполнена»/«не выполнена»; при Reduce Motion строка исчезает через затухание
-Status: todo
+Status: done (unverified by hand: a real mouse click on the circle, VoiceOver, Reduce Motion)
 
 ### S-005 Переименовать задачу на месте
 As the user, I select a task and press Return (or double-click it) to edit its title inline; Return saves, Esc cancels.
 Screens: panel-edit
 Depends: S-003
 Acceptance:
-- [snap] Строка превращается в поле с выделенным текстом.
-- [self] Return сохраняет, Esc возвращает старое название.
-- [self] Если панель закрылась во время правки, изменение сохраняется (правило HIG).
-- [unit] Сохранение нового названия пишет TaskEvent `renamed`; пустое название не сохраняется.
+- [x] [snap] Строка превращается в поле с выделенным текстом. (panel-edit)
+- [x] [self] Return сохраняет, Esc возвращает старое название.
+- [x] [self] Если панель закрылась во время правки, изменение сохраняется (правило HIG).
+- [x] [unit] Сохранение нового названия пишет TaskEvent `renamed`; пустое название не сохраняется.
 UX:
 - Flow: выделить задачу -> Return или двойной клик -> поле с выделенным названием -> Return сохраняет, Esc возвращает старое, клик снаружи или закрытие панели сохраняют -> ⌘Z отменяет переименование
 - Surface: inline, поле прямо в строке, как в Finder (одно значение на экране)
 - States: пустое название при Return: поле остаётся открытым, под строкой «Введите название задачи»; длинное название в поле прокручивается
 - Words: пункт меню «Отменить переименование»
 - Access: VoiceOver «Название задачи, текстовое поле»; Return и Esc работают как в Finder
-Status: todo
+Status: done (self-test also covers Return on an empty title; unverified by hand: double-click to rename, click outside the field)
 
 ### S-006 Удалить задачу без подтверждения
 As the user, I select a task and press Command-Delete; it disappears and I can bring it back with Command-Z.
 Screens: panel-tasks
 Depends: S-003
 Acceptance:
-- [unit] Удаление мягкое: ставится `deletedAt`, пишется TaskEvent `deleted`, запись остаётся в базе.
-- [self] ⌘Z сразу после удаления возвращает задачу на прежнее место.
-- [self] Нет диалога подтверждения.
+- [x] [unit] Удаление мягкое: ставится `deletedAt`, пишется TaskEvent `deleted`, запись остаётся в базе.
+- [x] [self] ⌘Z сразу после удаления возвращает задачу на прежнее место.
+- [x] [self] Нет диалога подтверждения.
 UX:
 - Flow: выделить задачу -> ⌘⌫ -> строка исчезает, выделение на соседней задаче -> ⌘Z возвращает; позже: «Восстановить» в Истории
 - Surface: inline, строка уходит из списка (диалог не нужен, удаление обратимо)
 - States: удалена последняя задача: пустое состояние из S-003
 - Words: «Удалить» (⌘⌫); пункт меню «Отменить удаление»
 - Access: VoiceOver объявляет «Задача удалена»; выделение не пропадает, следующий ⌘⌫ работает сразу
-Status: todo
+Status: done (self-test checks the selection moves to the neighbor; unverified by hand: VoiceOver)
 
 ### S-007 Отменить и повторить последнее действие
 As the user, I press Command-Z / Shift-Command-Z in the panel to undo or redo add, complete, rename, delete and move.
 Depends: S-004, S-005, S-006
 Acceptance:
-- [self] Каждое из пяти действий отменяется ⌘Z и повторяется ⇧⌘Z.
-- [self] Стек отмены не теряется при закрытии и открытии панели в течение сессии.
+- [ ] [self] Каждое из пяти действий отменяется ⌘Z и повторяется ⇧⌘Z. (добавление, выполнение, переименование и удаление проверены; перемещение появится в S-017/S-018)
+- [x] [self] Стек отмены не теряется при закрытии и открытии панели в течение сессии.
 UX:
 - Flow: ⌘Z или «Отменить …» в меню «…» -> последнее действие отменено, затронутая строка выделена и видна -> ⇧⌘Z повторяет
 - Surface: без своего интерфейса; системный UndoManager, пункты «Отменить» и «Повторить» в меню «…»
 - States: нечего отменять: пункт недоступен (серый) и называется просто «Отменить»
 - Words: «Отменить добавление задачи», «Отменить выполнение», «Отменить переименование», «Отменить удаление», «Отменить перемещение», то же с «Повторить …»
 - Access: VoiceOver объявляет отменённое действие («Удаление отменено»)
-Status: todo
+Status: in progress (four of five actions; move comes with M2. Undo removes the History event the action wrote, so History shows only what really happened. Unverified by hand: VoiceOver)
 
 ### S-008 Выйти из приложения из панели
 As the user, I open the "…" menu in the panel footer and choose Quit Barlist (or press Command-Q while the panel is open).
-Screens: panel-tasks
+Screens: panel-tasks, panel-footer-menu
 Depends: S-001
 Acceptance:
-- [snap] В нижней строке панели есть кнопка-меню с пунктами «Отменить», «Повторить», «Настройки…» и «Завершить Barlist».
-- [self] ⌘Q при открытой панели завершает приложение.
+- [x] [snap] В нижней строке панели есть кнопка-меню с пунктами «Отменить», «Повторить», «Настройки…» и «Завершить Barlist». (panel-footer-menu; self-test reads the same NSMenu)
+- [x] [self] ⌘Q при открытой панели завершает приложение. (the self-test ends by quitting with ⌘Q)
 UX:
 - Flow: клик по «…» внизу панели -> меню -> «Завершить Barlist» или ⌘Q -> приложение закрывается, иконка исчезает; Esc закрывает меню
 - Surface: меню из кнопки (несколько действий у одного элемента)
 - States: в меню показаны сочетания клавиш; «Настройки…» до S-040 скрыт
 - Words: подсказка кнопки «Ещё действия»; «Настройки…» (⌘,), «Завершить Barlist» (⌘Q)
 - Access: VoiceOver «Ещё действия, меню»; кнопка доступна по Tab
-Status: todo
+Status: done («Настройки…» is shown now, as the orchestrator asked, and opens the existing Settings window; unverified by hand: a real click on «…», Esc closing the menu, Tab to the button, VoiceOver)
 
 ## M2 Project tree
 Итог: задачи разложены по дереву проектов любой глубины, оно раскрывается как в Finder.

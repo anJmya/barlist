@@ -14,6 +14,10 @@ final class BarlistPanel: NSPanel {
     /// Called when the panel closes by itself (Esc, click elsewhere), so the
     /// controller can update the status item.
     var onClose: (() -> Void)?
+    /// Keys for the task list while no text field is editing (S-004, S-005, S-006).
+    var listKeyHandler: ((NSEvent) -> Bool)?
+    /// ⌘ shortcuts anywhere in the panel (⌘Z, ⇧⌘Z, ⌘Q, ⌘,). The app has no menu bar to catch them.
+    var keyEquivalentHandler: ((NSEvent) -> Bool)?
 
     init<Content: View>(content: Content) {
         super.init(
@@ -57,21 +61,36 @@ final class BarlistPanel: NSPanel {
         contentView = background
     }
 
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .keyDown, !(firstResponder is NSText), listKeyHandler?(event) == true { return }
+        super.sendEvent(event)
+    }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if keyEquivalentHandler?(event) == true { return true }
+        return super.performKeyEquivalent(with: event)
+    }
+
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
 
+    /// Why the panel last closed by itself, for the self-test's failure details.
+    private(set) var lastDismissReason = ""
+
     override func resignKey() {
         super.resignKey()
-        dismiss()
+        let key = NSApp.keyWindow.map { "\(type(of: $0))" } ?? NSWorkspace.shared.frontmostApplication?.localizedName ?? "-"
+        dismiss(reason: "lost key status to \(key)")
     }
 
     /// Esc, from the panel or from a text field inside it that does not use it.
     override func cancelOperation(_ sender: Any?) {
-        dismiss()
+        dismiss(reason: "Esc")
     }
 
-    func dismiss() {
+    func dismiss(reason: String = "click outside") {
         guard isVisible else { return }
+        lastDismissReason = reason
         orderOut(nil)
         onClose?()
     }

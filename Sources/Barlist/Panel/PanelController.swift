@@ -33,6 +33,8 @@ final class PanelController {
     private(set) var panel: BarlistPanel!
     /// Called on open and close, so the status item can show its highlight.
     var onVisibilityChange: ((Bool) -> Void)?
+    /// Called on open and close, for the panel's content (focus, saving an edit).
+    var onContentVisibilityChange: ((Bool) -> Void)?
     private var outsideClickMonitor: Any?
     /// When the panel last closed because it lost key status. A click on the
     /// status item first takes key status away and then toggles; without this
@@ -60,6 +62,7 @@ final class PanelController {
         panel.orderFrontRegardless()
         panel.makeKey()
         state.opened(focus: focus)
+        onContentVisibilityChange?(true)
         startWatchingOutsideClicks()
         onVisibilityChange?(true)
     }
@@ -73,6 +76,7 @@ final class PanelController {
         if auto { lastAutoClose = .now }
         stopWatchingOutsideClicks()
         state.closed()
+        onContentVisibilityChange?(false)
         onVisibilityChange?(false)
     }
 
