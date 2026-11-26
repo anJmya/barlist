@@ -6,7 +6,8 @@ let package = Package(
     platforms: [.macOS(.v26)],
     dependencies: [
         // The global shortcut and its recorder (BRIEF, Architecture decisions).
-        // Vendored 3.1.0 with one patch so its strings load from Contents/Resources:
+        // Vendored 3.1.0, patched so its strings load from Contents/Resources and so it builds
+        // for macOS 26 like the app (mixed targets broke Task.sleep in release):
         // Vendor/KeyboardShortcuts/PATCHES.md.
         .package(path: "Vendor/KeyboardShortcuts"),
     ],
