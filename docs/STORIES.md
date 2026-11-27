@@ -316,19 +316,19 @@ UX:
 Status: done (all S-030 self-test steps pass in the release build, with a real ⌃⌥Space posted as key events (they fall back to the shortcut's handler when macOS does not let Barlist post events); the full-screen line is checked through the panel's collection behavior. Unverified by hand: a press inside a full-screen app)
 
 ### S-031 Ходить по дереву стрелками
-As the user, I press Down from the add field to move into the list and Up / Down to move between rows; typing a letter jumps to a matching row.
+As the user, I press Down from the add field to move into the list and Up / Down to move between rows. (Typing a letter used to jump to a matching row; S-034 replaced that: typing now starts a new task.)
 Depends: S-010
 Acceptance:
 - [x] [self] ↓ из поля ввода выделяет первую строку; ↑ на первой строке возвращает в поле.
-- [x] [self] Поиск по набору (type-select) работает в дереве. ([unit] TypeSelectTests too)
+- [x] [self] ~~Поиск по набору (type-select) работает в дереве.~~ Removed by S-034 (user decision 2026-11-26): letters in the tree go to «Новая задача»; to find a row, ⌘F (S-032).
 - [ ] [manual] Все действия M1–M3 выполнимы без мыши. (unverified by hand; every action now has a key, the self-test presses the new ones)
 UX:
-- Flow: панель открыта, курсор в «Новая задача» -> ↓ выделяет первую строку («Входящие») -> ↑↓ ходят по строкам, ←→ закрывают и открывают проекты -> буквы на клавиатуре выделяют ближайшую строку, чьё название начинается с набранного (как в Finder; пауза больше 1 с начинает поиск заново, та же буква после паузы ведёт к следующей такой строке) -> ↑ на первой строке или Tab возвращают в поле; Esc закрывает панель
+- Flow: панель открыта, курсор в «Новая задача» -> ↓ выделяет первую строку («Входящие») -> ↑↓ ходят по строкам, ←→ закрывают и открывают проекты -> буквы на клавиатуре уходят в поле «Новая задача» (S-034; раньше здесь был поиск по первым буквам) -> ↑ на первой строке или Tab возвращают в поле; Esc закрывает панель
 - Surface: без своего интерфейса; выделение в дереве (inline)
 - States: ничего не начинается с набранного: выделение остаётся на месте, без звука и сообщений; Space всегда отмечает задачу и в поиск по набору не входит; набор не различает регистр и «ё/е»
 - Words: новых слов нет. Чего не хватало без мыши: фильтр Истории теперь в меню «…» на странице «История» («Все» ⌥⌘1, «Выполненные» ⌥⌘2, «Удалённые» ⌥⌘3), «Очистить Историю…» получает ⇧⌘⌫, как «Очистить Корзину» в Finder (диалог всё равно спрашивает, и Return его не подтверждает)
 - Access: VoiceOver читает строку, на которую перешло выделение (выделение NSOutlineView); в диалоге «Очистить Историю?» флажок и «Очистить» достижимы по Tab при включённом «Полном доступе с клавиатуры» (системная настройка), Esc отменяет
-Status: done (type-select works on the rows on screen, like Finder; Space always completes and is never part of the prefix. The gaps found without a mouse were the History filter, now ⌥⌘1 to ⌥⌘3 and ticked items in the History «…» menu, and «Очистить Историю…», now ⇧⌘⌫ as «Очистить Корзину» in Finder. Self-test presses ↓, ↑, letters, Space, Tab, ⌥⌘2, ⌥⌘3 and ⇧⌘⌫. Unverified by hand: the full keyboard-only walk through M1 to M3, VoiceOver following the selection, Tab in the «Очистить Историю?» dialog with Full Keyboard Access)
+Status: done (type-select, first built here like Finder's, was removed by S-034: letters in the tree now start a new task. Space always completes. The gaps found without a mouse were the History filter, now ⌥⌘1 to ⌥⌘3 and ticked items in the History «…» menu, and «Очистить Историю…», now ⇧⌘⌫ as «Очистить Корзину» in Finder. Self-test presses ↓, ↑, Space, Tab, ⌥⌘2, ⌥⌘3 and ⇧⌘⌫. Unverified by hand: the full keyboard-only walk through M1 to M3, VoiceOver following the selection, Tab in the «Очистить Историю?» dialog with Full Keyboard Access)
 
 ### S-032 Отфильтровать задачи поиском
 As the user, I press Command-F on the Tasks page and type; the tree shows only matching tasks with their parent projects expanded.
@@ -359,6 +359,26 @@ UX:
 - Words: заголовок и пункт меню «Сочетания клавиш» (⌘/); кнопка «Готово»; разделы «Barlist», «Задачи», «История»; строки названы как пункты меню («Новый проект», «Переместить в проект выше», «Восстановить», …) или как действие («Перейти к строке по первым буквам», «Открыть или закрыть проект вместе с подпроектами»)
 - Access: VoiceOver читает строку целиком: «Удалить, ⌘⌫»; заголовок «Сочетания клавиш» помечен как заголовок, разделы тоже; Esc и Return закрывают
 Status: done (a page inside Barlist, `ShortcutsView`, built from `ShortcutList`, which the self-test reads; the first line reads the current global shortcut from KeyboardShortcuts. Any other ⌘ command closes the list first, so it acts on the page it names. Self-test covers ⌘/, the «…» item on both pages, Esc, ⌘/ again, ⌘1 and a fresh open. Unverified by hand: «Готово» with a real click, scrolling with the wheel, VoiceOver reading the rows)
+
+### S-034 Начать печатать в дереве, и текст уйдёт в поле ввода
+As the user, I open Barlist with the hotkey, move with the arrows to a project, and just start typing; the letters go into the «Новая задача» field and Return adds the task into that project.
+Screens: panel-tasks
+Depends: S-013, S-031
+Acceptance:
+- [x] [unit] Печатаемый символ при выделенной строке в дереве — сигнал «начать задачу»; Space, Return, Tab, Esc, стрелки и сочетания с ⌘/⌃ — нет.
+- [x] [self] Хоткей -> ↓↓ до проекта «Работа» -> напечатать «Позвонить»: курсор в поле, в поле «Позвонить» (первая буква не потерялась), выделение в дереве осталось на «Работа», подсказка поля называет «Работа». (the self-test opens with the status item click, the same open as the hotkey; ↓ until «Работа»)
+- [x] [self] Return добавляет задачу в «Работа», курсор остаётся в поле, цель та же.
+- [x] [self] Выделена задача: печать уходит в поле, а задача попадёт в проект этой задачи (как S-013); Space на задаче по-прежнему отмечает её.
+- [x] [self] Русская и английская раскладки: первая буква та, что на клавише, с учётом Shift. (self-test: key events built from the Russian and US layouts' key maps, Shift on and off; a real keyboard with each layout is manual, unverified by hand)
+- [x] [self] Поиск по первым буквам (type-select из S-031) отключён: буквы больше не прыгают по строкам. Для поиска строки — ⌘F.
+- [x] [self] Во время поиска ⌘F (S-032) и в Истории печать уходит в поле поиска, а не в «Новая задача».
+UX:
+- Flow: ⌃⌥Space -> курсор в «Новая задача» -> ↓/↑ по дереву до проекта -> любая буква или цифра: курсор возвращается в поле вместе с этой буквой, выделение и цель («Добавить в Работа › Сайт») остаются -> Return добавляет туда -> Esc очищает поле, второй Esc закрывает панель
+- Surface: inline, то же поле ввода над деревом (решение пользователя 2026-11-26: печать в дереве = новая задача, вместо type-select)
+- States: строка не выделена: цель «Входящие»; выделен проект во время переименования: буквы идут в поле переименования, как раньше
+- Words: новых слов нет; в «Сочетаниях клавиш» строка «Перейти к строке по первым буквам» заменяется на «Начать новую задачу в выделенном проекте — печатать»
+- Access: VoiceOver после перехода объявляет «Новая задача, текстовое поле»; нажатия без печатаемого символа работают как раньше
+Status: done (`TypeToAdd.startsTyping` in BarlistKit decides which keys start a task, `TypeToAddTests`. In the rows such a key focuses the field above the tree, «Новая задача» or, during ⌘F, «Поиск в задачах», with the caret after what it holds, and the panel hands the same NSEvent to the field editor, so the characters are the ones the keyboard layout and Shift give, as in any field; the selection stays, so the target does too. On History the same goes to «Поиск в Истории». Type-select (`TypeSelect`) is gone. Unverified by hand: typing on a real keyboard in the Russian and English layouts, dead keys and input methods, VoiceOver announcing «Новая задача, текстовое поле»)
 
 ## M5 System
 Итог: Barlist сам запускается, его хоткей настраивается, иконка не теряется.

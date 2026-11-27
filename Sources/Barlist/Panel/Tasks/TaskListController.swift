@@ -619,7 +619,6 @@ final class TaskListController {
         page = .tasks
         history.query = ""
         endSearch(focus: false)
-        typeSelect.reset()
         reload()
         focusNewTask()
     }
@@ -742,27 +741,27 @@ final class TaskListController {
         case (53, []) where isSearching:                          // Esc ends the search (S-032)
             endSearch()
         default:
-            return typeSelect(event, mods: mods)
+            return startTyping(event, mods: mods)
         }
         return true
     }
 
-    // MARK: S-031 Type-select
+    // MARK: S-034 Type to add
 
-    @ObservationIgnored private var typeSelect = TypeSelect()
-
-    /// Letters typed in the list select the nearest row whose title starts
-    /// with them, as in Finder. Space is never part of it: it completes.
-    private func typeSelect(_ event: NSEvent, mods: NSEvent.ModifierFlags) -> Bool {
-        guard mods.isDisjoint(with: [.command, .control, .option]), let characters = event.characters,
-              !characters.isEmpty, characters.unicodeScalars.allSatisfy({ CharacterSet.alphanumerics.union(.punctuationCharacters).union(.symbols).contains($0) })
-        else { return false }
-        let titles = visible.map(title(of:))
-        let current = selection.flatMap { visible.firstIndex(of: $0) }
-        if let index = typeSelect.type(characters, at: event.timestamp, titles: titles, selected: current) {
-            selection = visible[index]
-        }
-        return true
+    /// A key that types a character in the rows moves the cursor to the
+    /// field above the tree and the character goes into it: «Новая задача»
+    /// (the selection stays, so it names where the task goes, S-013) or,
+    /// during ⌘F, «Поиск в задачах». Returns false when the field has the
+    /// cursor now, so the panel hands it the same key press: the field
+    /// editor types what the key types, in the person's layout.
+    private func startTyping(_ event: NSEvent, mods: NSEvent.ModifierFlags) -> Bool {
+        guard TypeToAdd.startsTyping(characters: event.characters, command: mods.contains(.command),
+                                     control: mods.contains(.control)) else { return false }
+        focusAddField()
+        guard let window, let editor = window.firstResponder as? NSTextView else { return true }
+        // After what the field already holds, not over it.
+        editor.selectedRange = NSRange(location: (editor.string as NSString).length, length: 0)
+        return false
     }
 
     /// ⌘ shortcuts in the whole panel (S-007, S-008, S-011). The menus show the same keys.

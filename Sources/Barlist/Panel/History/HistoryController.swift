@@ -150,7 +150,15 @@ final class HistoryController {
         switch (event.keyCode, mods) {
         case (125, []): moveSelection(by: 1)     // ↓
         case (126, []): moveSelection(by: -1)    // ↑
-        default: return false
+        default:
+            // Typing in the lines goes to «Поиск в Истории» (S-034), with the same
+            // key press: false hands it to the field once it has the cursor.
+            guard TypeToAdd.startsTyping(characters: event.characters, command: mods.contains(.command),
+                                         control: mods.contains(.control)) else { return false }
+            focusSearch()
+            guard let editor = searchField?.window?.firstResponder as? NSTextView else { return true }
+            editor.selectedRange = NSRange(location: (editor.string as NSString).length, length: 0)
+            return false
         }
         return true
     }

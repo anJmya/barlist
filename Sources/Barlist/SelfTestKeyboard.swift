@@ -1,8 +1,9 @@
 import AppKit
 import BarlistKit
+import Carbon
 
 /// Self-test steps for M4 Speed on the Tasks page: arrows between the add
-/// field and the tree, type-select (S-031).
+/// field and the tree (S-031), typing in the tree goes to the field (S-034).
 extension SelfTest {
     static func openPanel(_ delegate: AppDelegate) async {
         let controller = delegate.panel!
@@ -18,18 +19,21 @@ extension SelfTest {
         (panel.firstResponder as? NSTextView)?.delegate as? NSTextField
     }
 
-    // MARK: S-031
+    // MARK: S-031, S-034
 
     static func keyboardChecks(_ delegate: AppDelegate) async {
         let controller = delegate.panel!
         let panel = controller.panel!
         let tasks = delegate.tasks
         let store = tasks.store
-        let brush = store.add("Щётка зубная")
-        let sorrel = store.add("Щавель")
-        let wardrobe = store.beginNewProject(in: nil)
-        _ = store.finishNewProject(wardrobe.uid, title: "Шкаф")
-        tasks.setExpanded(.inbox, true)
+        let workProject = store.beginNewProject(in: nil)
+        _ = store.finishNewProject(workProject.uid, title: "Работа")
+        let report = store.add("Отчёт за квартал", to: store.project(workProject.uid))
+        store.setExpanded([workProject.uid], true)
+        let work = TreeItem.project(workProject.uid)
+        tasks.setExpanded(.inbox, false)
+        func selected() -> String { tasks.selection.map(tasks.title(of:)) ?? "nil" }
+        func titles(in uid: UUID) -> [String] { (store.project(uid)?.tasks ?? []).filter(\.isOpen).map(\.title) }
 
         await openPanel(delegate)
         press(.down, in: panel)
@@ -37,29 +41,138 @@ extension SelfTest {
         press(.up, in: panel)
         check("S-031 ↑ on the first row goes back to the add field, nothing selected",
               tasks.selection == nil && fieldEditorOwner(panel) === tasks.addField)
-        press(.down, in: panel)
-        typeText("щ", into: panel)
-        check("S-031 a letter in the tree selects the first row below that starts with it",
-              sorrel.map { tasks.selection == .task($0.uid) } == true, "\(tasks.selection.map(tasks.title(of:)) ?? "nil")")
-        typeText("ё", into: panel)
-        check("S-031 letters typed together narrow it, «ё» as typed", brush.map { tasks.selection == .task($0.uid) } == true,
-              "\(tasks.selection.map(tasks.title(of:)) ?? "nil")")
-        try? await Task.sleep(for: .seconds(1.2))
-        typeText("Ш", into: panel)
-        check("S-031 after a pause a new letter starts again, ignoring case", tasks.selection == .project(wardrobe.uid),
-              "\(tasks.selection.map(tasks.title(of:)) ?? "nil")")
-        typeText("я", into: panel)
-        check("S-031 no match keeps the selection; the letters never reach the add field",
-              tasks.selection == .project(wardrobe.uid) && tasks.addField?.stringValue == "")
-        try? await Task.sleep(for: .seconds(1.2))
-        typeText("щ", into: panel)
-        press(.space, in: panel)
-        let completed = sorrel.map { store.task($0.uid)?.completedAt != nil } == true
-        check("S-031 Space after type-select still marks the task done", completed)
-        if completed, let sorrel { tasks.toggleComplete(sorrel.uid) }
+
+        // S-034: ↓ to «Работа», then type «Позвонить», the first letter as a real key on the Russian layout.
+        var downs = 0
+        while tasks.selection != work && downs < 40 { press(.down, in: panel); downs += 1 }
+        check("S-034 ↓ walks the tree to «Работа»", tasks.selection == work && !(panel.firstResponder is NSText), "\(downs) presses, at \(selected())")
+        let firstRu = typeKey(code: 5, layout: "com.apple.keylayout.Russian", shift: true, into: panel)
+        typeText("озвонить", into: panel)
+        await waitUntil { placeholder(tasks.addField) == "Добавить в Работа" }
+        check("S-034 typing in the tree moves the cursor to «Новая задача» with every letter, the first one too",
+              fieldEditorOwner(panel) === tasks.addField && tasks.addField?.stringValue == "Позвонить",
+              "first key «\(firstRu ?? "no Russian layout")», field «\(tasks.addField?.stringValue ?? "nil")»")
+        check("S-034 the selection stays on «Работа» and the field names it (letters no longer jump between rows, S-031 type-select is off)",
+              tasks.selection == work && placeholder(tasks.addField) == "Добавить в Работа", "at \(selected()), «\(placeholder(tasks.addField) ?? "nil")»")
+        press(.return, in: panel)
+        await waitUntil { placeholder(tasks.addField) == "Добавить в Работа" && fieldEditorOwner(panel) === tasks.addField }
+        check("S-034 Return adds it into «Работа», the cursor stays in the field, the target too",
+              titles(in: workProject.uid).contains("Позвонить") && tasks.addField?.stringValue == ""
+              && fieldEditorOwner(panel) === tasks.addField && tasks.selection == work && placeholder(tasks.addField) == "Добавить в Работа",
+              "\(titles(in: workProject.uid)), at \(selected())")
+
+        // The key the layout puts there, with and without Shift.
+        tasks.select(work)
+        let lowerRu = typeKey(code: 5, layout: "com.apple.keylayout.Russian", shift: false, into: panel)
+        tasks.addField?.stringValue = ""
+        tasks.select(work)
+        let upperUS = typeKey(code: 5, layout: "com.apple.keylayout.US", shift: true, into: panel)
+        let afterUpper = tasks.addField?.stringValue
+        tasks.addField?.stringValue = ""
+        tasks.select(work)
+        let lowerUS = typeKey(code: 5, layout: "com.apple.keylayout.US", shift: false, into: panel)
+        let afterLower = tasks.addField?.stringValue
+        check("S-034 the first letter is the one on the key in the layout, with Shift: Russian «П» «п», English «G» «g»",
+              firstRu == "П" && lowerRu == "п" && upperUS == "G" && lowerUS == "g" && afterUpper == "G" && afterLower == "g",
+              "\([firstRu, lowerRu, upperUS, lowerUS, afterUpper, afterLower].map { $0 ?? "nil" })")
+        tasks.addField?.stringValue = ""
+
+        // A selected task: typing goes to the field, the task to that task's project (S-013).
+        if let report {
+            tasks.select(task: report.uid)
+            typeText("Купить", into: panel)
+            check("S-034 with a task selected typing goes to the field, its project is the target",
+                  fieldEditorOwner(panel) === tasks.addField && tasks.addField?.stringValue == "Купить"
+                  && tasks.selection == .task(report.uid) && tasks.addTarget?.uid == workProject.uid, "at \(selected())")
+            press(.return, in: panel)
+            check("S-034 and Return adds it into that project", titles(in: workProject.uid).contains("Купить"))
+            tasks.select(task: report.uid)
+            press(.space, in: panel)
+            let completed = store.task(report.uid)?.completedAt != nil
+            check("S-034 Space on a task still marks it done, nothing reaches the field", completed && tasks.addField?.stringValue == "")
+            if completed { tasks.toggleComplete(report.uid) }
+        }
+
+        // Renaming: letters go to the rename field, as before.
+        tasks.select(work)
+        press(.return, in: panel)
+        await waitUntil { tasks.editing == work && fieldEditorOwner(panel) != nil && fieldEditorOwner(panel) !== tasks.addField }
+        typeText("Р", into: panel)
+        check("S-034 while a project is renamed, letters go to its rename field",
+              tasks.editing == work && fieldEditorOwner(panel) !== tasks.addField && fieldEditorOwner(panel)?.stringValue == "Р"
+              && tasks.addField?.stringValue == "", "editing \(tasks.editing.map(tasks.title(of:)) ?? "nil")")
+        press(.escape, in: panel)
+        await waitUntil { tasks.editing == nil }
+        check("S-034 Esc ends the rename, the name kept", tasks.editing == nil && store.project(workProject.uid)?.title == "Работа")
+
+        tasks.select(work)
         press(.tab, in: panel)
         check("S-031 Tab goes back to the add field", fieldEditorOwner(panel) === tasks.addField)
+
+        // During ⌘F typing in the rows goes to «Поиск в задачах».
+        commandKey("f", code: 3, in: panel)
+        await waitUntil { fieldEditorOwner(panel) === tasks.searchField && tasks.searchField != nil }
+        typeText("раб", into: panel)
+        await waitUntil { tasks.searchQuery == "раб" }
+        press(.down, in: panel)
+        let inRows = tasks.selection != nil && !(panel.firstResponder is NSText)
+        typeText("о", into: panel)
+        await waitUntil { tasks.searchQuery == "рабо" }
+        check("S-034 during ⌘F typing in the rows goes to «Поиск в задачах», not «Новая задача»",
+              inRows && tasks.isSearching && tasks.searchQuery == "рабо" && fieldEditorOwner(panel) === tasks.searchField,
+              "rows \(inRows), query «\(tasks.searchQuery)»")
+        press(.escape, in: panel)
+        await waitUntil { !tasks.isSearching }
+
+        // On History typing in the lines goes to «Поиск в Истории».
+        commandKey("2", code: 19, in: panel)
+        func inHistorySearch() -> Bool {
+            tasks.history.searchField != nil && (panel.firstResponder as? NSTextView)?.delegate === tasks.history.searchField
+        }
+        await waitUntil { tasks.page == .history && inHistorySearch() }
+        panel.makeFirstResponder(nil)
+        press(.down, in: panel)
+        let lineSelected = tasks.history.selection != nil
+        typeText("ю", into: panel)
+        await waitUntil { tasks.history.query == "ю" }
+        check("S-034 on History typing in the lines goes to «Поиск в Истории»",
+              inHistorySearch() && tasks.history.query == "ю", "line selected \(lineSelected), query «\(tasks.history.query)»")
+        tasks.history.query = ""
+        tasks.history.searchField?.stringValue = ""
         controller.close()
+    }
+
+    /// A key press as the keyboard sends it with `layout` (a TIS input source
+    /// id) selected: the characters come from that layout's key map. Returns
+    /// them, or nil when the layout is not on this Mac.
+    @discardableResult
+    static func typeKey(code: UInt16, layout: String, shift: Bool, into window: NSWindow) -> String? {
+        guard let characters = layoutCharacters(code: code, layout: layout, shift: shift),
+              let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: shift ? [.shift] : [],
+                                           timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                           context: nil, characters: characters,
+                                           charactersIgnoringModifiers: layoutCharacters(code: code, layout: layout, shift: false) ?? characters,
+                                           isARepeat: false, keyCode: code) else { return nil }
+        if window.isKeyWindow { NSApp.sendEvent(event) } else { window.sendEvent(event) }
+        return characters
+    }
+
+    private static func layoutCharacters(code: UInt16, layout: String, shift: Bool) -> String? {
+        let filter = [kTISPropertyInputSourceID as String: layout] as CFDictionary
+        guard let sources = TISCreateInputSourceList(filter, true)?.takeRetainedValue() as? [TISInputSource],
+              let source = sources.first, let raw = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData) else { return nil }
+        let data = Unmanaged<CFData>.fromOpaque(raw).takeUnretainedValue() as Data
+        return data.withUnsafeBytes { buffer -> String? in
+            guard let layoutData = buffer.baseAddress?.assumingMemoryBound(to: UCKeyboardLayout.self) else { return nil }
+            var deadKeys: UInt32 = 0
+            var length = 0
+            var characters = [UniChar](repeating: 0, count: 4)
+            let modifiers: UInt32 = shift ? UInt32(shiftKey >> 8) & 0xFF : 0
+            let status = UCKeyTranslate(layoutData, code, UInt16(kUCKeyActionDown), modifiers, UInt32(LMGetKbdType()),
+                                        OptionBits(kUCKeyTranslateNoDeadKeysBit), &deadKeys, characters.count, &length, &characters)
+            guard status == noErr, length > 0 else { return nil }
+            return String(utf16CodeUnits: characters, count: length)
+        }
     }
 
     // MARK: S-032
