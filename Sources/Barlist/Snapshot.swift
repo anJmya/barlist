@@ -13,7 +13,7 @@ import SwiftUI
 enum Snapshot {
     /// Page names from docs/STORIES.md ("Screens:"), plus the icon itself.
     static let pages = ["panel-tasks", "panel-tasks-empty", "panel-tasks-deep", "panel-tasks-search", "panel-tasks-done", "panel-edit", "panel-edit-project",
-                        "panel-footer-menu", "panel-menu", "panel-shortcuts", "status-item"] + historyPages
+                        "panel-footer-menu", "panel-menu", "panel-shortcuts", "panel-icon-hidden", "status-item"] + historyPages
 
     static func runIfRequested(delegate: AppDelegate) {
         let env = ProcessInfo.processInfo.environment
@@ -73,7 +73,8 @@ enum Snapshot {
             tasks.use(TaskStore(context: empty.mainContext))
         }
         controller.close()
-        controller.show(below: delegate.statusItem.anchor)
+        // S-030: the shortcut with the icon hidden opens the panel at the top right, with the hint.
+        controller.show(below: page == "panel-icon-hidden" ? nil : delegate.statusItem.anchor)
         try? await Task.sleep(for: .seconds(0.4))
         func project(_ title: String) -> TreeItem? {
             tasks.tree.projects.values.first { $0.title == title }.map { .project($0.uid) }

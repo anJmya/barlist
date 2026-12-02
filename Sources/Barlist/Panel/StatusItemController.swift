@@ -34,6 +34,27 @@ final class StatusItemController {
         return window.convertToScreen(button.convert(button.bounds, to: nil))
     }
 
+    /// Whether the icon is really on a menu bar now. macOS hides a status
+    /// item when the menu bar has no room for it (right of the notch) or the
+    /// person turned it off in System Settings > Menu Bar; `isVisible` and
+    /// the button's window stay as they were. Checked on macOS 26: a hidden
+    /// item's window sits below the screen's bottom edge (y -38) or at y 0
+    /// with no height, and is not visible in `occlusionState`; a shown one
+    /// sits in the top 38 pt of its screen and is.
+    var isOnMenuBar: Bool {
+        guard item.isVisible, let window = item.button?.window else { return false }
+        // With the menu bar hidden (full screen, auto-hide) the item counts as shown.
+        return Self.isOnMenuBar(anchor, screens: NSScreen.screens.map(\.frame))
+            && (window.occlusionState.contains(.visible) || !NSMenu.menuBarVisible())
+    }
+
+    /// `rect` lies in the menu bar strip at the top of one of `screens`.
+    static func isOnMenuBar(_ rect: NSRect, screens: [NSRect]) -> Bool {
+        guard rect.width > 0, rect.height > 0 else { return false }
+        let middle = NSPoint(x: rect.midX, y: rect.midY)
+        return screens.contains { $0.contains(middle) && rect.minY >= $0.maxY - 60 }
+    }
+
     @objc private func clicked() {
         panel.toggle(below: anchor)
     }
@@ -41,9 +62,10 @@ final class StatusItemController {
     /// The global shortcut (S-030): the same toggle as a click, under the
     /// icon, with «Новая задача» focused. The panel does not activate
     /// Barlist, so the app in front keeps its place and gets the keyboard
-    /// back when the panel closes.
+    /// back when the panel closes. With the icon hidden it opens at the top
+    /// right of the screen and says the icon is hidden.
     func shortcutPressed() {
-        panel.toggle(below: anchor, focus: .newTask)
+        panel.toggle(below: isOnMenuBar ? anchor : nil, focus: .newTask)
     }
 
     /// The hint follows the shortcut when it changes in Settings (S-041).

@@ -8,6 +8,7 @@ import SwiftUI
 struct PanelContentView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openSettings) private var openSettings
+    @Environment(PanelState.self) private var panelState
     let controller: TaskListController
 
     var body: some View {
@@ -29,6 +30,10 @@ struct PanelContentView: View {
                         case .tasks: tasksPage
                         case .history: HistoryView(controller: controller)
                         }
+                    }
+                    if panelState.showsIconHiddenHint {
+                        Divider()
+                        IconHiddenHint()  // S-030: the icon is hidden in the menu bar
                     }
                     Divider()
                     HStack {

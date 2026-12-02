@@ -1,7 +1,7 @@
 # Barlist stories
 
 Источник: [BRIEF.md](BRIEF.md), [research/menubar-todo.md](research/menubar-todo.md). Приложения-образца нет. Колонка `Screens:` называет страницы snapshot-режима:
-`panel-tasks`, `panel-tasks-empty`, `panel-tasks-deep` (дерево 5 уровней), `panel-tasks-search` (поиск в задачах), `panel-edit`, `panel-edit-project` (новый подпроект с полем названия), `panel-footer-menu` (меню «…» открыто), `panel-shortcuts` (список сочетаний клавиш), `panel-history`, `panel-history-search`, `panel-history-clear` (диалог «Очистить Историю?»), `panel-menu` (контекстное меню), `settings`, `settings-done-never`, `panel-tasks-done`.
+`panel-tasks`, `panel-tasks-empty`, `panel-tasks-deep` (дерево 5 уровней), `panel-tasks-search` (поиск в задачах), `panel-edit`, `panel-edit-project` (новый подпроект с полем названия), `panel-footer-menu` (меню «…» открыто), `panel-shortcuts` (список сочетаний клавиш), `panel-icon-hidden` (панель открыта хоткеем, пока macOS прячет иконку), `panel-history`, `panel-history-search`, `panel-history-clear` (диалог «Очистить Историю?»), `panel-menu` (контекстное меню), `settings`, `settings-done-never`, `panel-tasks-done`.
 
 Метки проверки: `[snap]` снимок, `[unit]` юнит-тест, `[self]` self-test, `[manual]` человек должен попробовать сам.
 
@@ -17,13 +17,14 @@ Acceptance:
 - [x] [self] Клик по иконке открывает панель шириной 360 pt под ней, повторный клик закрывает. (клик через performClick кнопки)
 - [ ] [manual] Клик в другое приложение закрывает панель, Esc тоже закрывает. (unverified by hand; self-test covers Esc and loss of key status)
 - [ ] [self] Иконка на месте после sleep/wake и смены основного дисплея. (unverified: self-test only posts the wake and screen-change notifications)
+- [x] [self] Панель всегда целиком на экране: если рамка иконки за краем экрана, панель прижимается к нему. (bug fix with S-030)
 UX:
 - Flow: клик по иконке в меню-баре -> панель под иконкой, фокус в поле «Новая задача» -> Esc, клик снаружи или повторный клик закрывают; ничего не теряется
 - Surface: панель NSPanel из меню-бара (инструмент, к которому возвращаются и смотрят на результат); меню из иконки не подходит, потому что дерево слишком сложно для меню (HIG)
 - States: первый запуск открывает «Входящие» с пустым состоянием из S-003; если данные не загрузились, внутри панели показан текст «Не удалось загрузить задачи. Перезапустите Barlist.» и кнопка «Завершить Barlist»
 - Words: подсказка иконки «Открыть Barlist (⌃⌥Space)»
 - Access: VoiceOver называет иконку «Barlist»; Esc закрывает; при Reduce Motion панель появляется без анимации сдвига
-Status: in progress (manual and sleep/wake lines unverified; the tooltip names the shortcut since S-030; the load-error state is built but not exercised by a test)
+Status: in progress (manual and sleep/wake lines unverified; the tooltip names the shortcut since S-030; the load-error state is built but not exercised by a test; since the S-030 hidden-icon fix the panel is clamped to the screen)
 
 ### S-002 Хранить задачи локально между запусками
 As the user, I quit and relaunch Barlist and all my tasks are still there in the same order.
@@ -307,13 +308,17 @@ Acceptance:
 - [self] Хоткей зарегистрирован через KeyboardShortcuts, разрешения не запрашиваются.
 - [self] Поле ввода в фокусе, даже если активно другое приложение, в том числе полноэкранное.
 - [self] Повторное нажатие закрывает панель; фокус возвращается в прежнее приложение.
+- [self] Если macOS прячет иконку (нет места справа от выреза или она выключена в Системных настройках > Строка меню), хоткей открывает панель под строкой меню у правого края экрана с указателем, целиком на экране, со строкой «Значок Barlist скрыт.» и кнопкой «Настройки строки меню…». (bug: панель открывалась под скрытой иконкой, за нижним краем экрана)
+- [snap] Строка-подсказка в светлой и тёмной теме. (panel-icon-hidden)
+- [manual] «Настройки строки меню…» открывает Системные настройки > Строка меню. (checked by hand on macOS 26 by opening the URL)
 UX:
 - Flow: в любом приложении ⌃⌥Space -> панель под иконкой в меню-баре, курсор в поле «Новая задача», прежнее приложение остаётся активным -> ввести название, Return -> ⌃⌥Space ещё раз, Esc или клик снаружи закрывают панель, клавиатура снова у прежнего приложения
 - Surface: та же панель NSPanel, что открывается кликом по иконке (S-001); своего интерфейса у хоткея нет
-- States: панель открыта: хоткей закрывает её; полноэкранное приложение: панель появляется поверх него; сочетание не задано (стёрто в Настройках): хоткея нет, подсказка иконки просто «Открыть Barlist»
+- States: панель открыта: хоткей закрывает её; иконка скрыта macOS: панель у правого края под строкой меню, над подвалом строка «Значок Barlist скрыт.» с кнопкой «Настройки строки меню…» и ✕ «Скрыть подсказку» (до выхода из Barlist), пропадает, когда иконка снова видна; полноэкранное приложение: панель появляется поверх него; сочетание не задано (стёрто в Настройках): хоткея нет, подсказка иконки просто «Открыть Barlist»
 - Words: подсказка иконки «Открыть Barlist (⌃⌥Space)», в скобках всегда текущее сочетание
 - Access: разрешений не нужно (Carbon hot key через KeyboardShortcuts); VoiceOver после открытия читает «Новая задача, текстовое поле»
-Status: done (all S-030 self-test steps pass in the release build, with a real ⌃⌥Space posted as key events (they fall back to the shortcut's handler when macOS does not let Barlist post events); the full-screen line is checked through the panel's collection behavior. Unverified by hand: a press inside a full-screen app)
+Screens: panel-icon-hidden
+Status: done (hidden-icon fix: macOS 26 keeps a hidden status item's window, but moves it below the screen (y -38) or to y 0 with no height and drops `.visible` from its occlusion state, so the panel hung from it landed off screen; Barlist now checks the icon's frame is in the menu bar strip of a screen and its window is visible (or the menu bar itself is hidden), else opens at the fallback place; the self-test hides the real item with `isVisible = false`. Unverified by hand: the icon turned off in Системные настройки > Строка меню. Before: all S-030 self-test steps pass in the release build, with a real ⌃⌥Space posted as key events (they fall back to the shortcut's handler when macOS does not let Barlist post events); the full-screen line is checked through the panel's collection behavior. Unverified by hand: a press inside a full-screen app)
 
 ### S-031 Ходить по дереву стрелками
 As the user, I press Down from the add field to move into the list and Up / Down to move between rows. (Typing a letter used to jump to a matching row; S-034 replaced that: typing now starts a new task.)

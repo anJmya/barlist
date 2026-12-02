@@ -34,6 +34,7 @@ enum SelfTest {
             await treeChecks(delegate)
             await historyChecks(delegate)
             await shortcutChecks(delegate)  // ShortcutSelfTest.swift
+            await iconHiddenChecks(delegate)  // SelfTestIconHidden.swift
             await shortcutChangeChecks(delegate)
             await settingsWindowChecks(delegate)  // SettingsSelfTest.swift
             await loginItemChecks(delegate)
