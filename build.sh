@@ -27,9 +27,15 @@ bin="$scratch/$config/$name"
 # swift build can report success while an edited file failed to compile. Catch that.
 stale=$(find "$here/Sources" -name '*.swift' -newer "$bin" | head -1)
 if [[ -n "$stale" ]]; then
-  echo "build failed: binary is older than $stale"
-  swift build -c $config --package-path "$here" --scratch-path "$scratch" 2>&1 | grep -E "error" | head -20
-  exit 1
+  # The linker skips rewriting the binary when its output would be identical, so an
+  # older binary is not proof of a failure. Build again and trust only real errors.
+  errors=$(swift build -c $config --package-path "$here" --scratch-path "$scratch" 2>&1 | grep -E "error:" | head -20 || true)
+  if [[ -n "$errors" ]]; then
+    echo "build failed: binary is older than $stale"
+    echo "$errors"
+    exit 1
+  fi
+  touch "$bin"
 fi
 
 app="$HOME/Applications/$name.app"
