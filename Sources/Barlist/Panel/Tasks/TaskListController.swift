@@ -66,6 +66,10 @@ final class TaskListController {
 
     @ObservationIgnored weak var addField: NSTextField?
     @ObservationIgnored weak var renameField: NSTextField?
+    /// Every rename field built for the edited row (see `renameFieldEnded`).
+    @ObservationIgnored private let renameFields = NSHashTable<NSTextField>.weakObjects()
+    /// Counts ended renames, so a late end-editing call skips a newer rename.
+    @ObservationIgnored private var renameSession = 0
     @ObservationIgnored private var graceTasks: [UUID: Task<Void, Never>] = [:]
     @ObservationIgnored private var wantsAddFocus = false
 
@@ -433,9 +437,33 @@ final class TaskListController {
     func renameFieldAppeared(_ field: NSTextField) {
         guard editing != nil, let window = field.window else { return }
         renameField = field
+        renameFields.add(field)
         if field.currentEditor() != nil { return }
         window.makeFirstResponder(field)
         field.currentEditor()?.selectAll(nil)
+    }
+
+    /// The rename field lost focus. The outline can make a new cell for the
+    /// edited row while the old one still shows its field, so the row's field
+    /// exists twice for a moment. An older field that ends editing, or the
+    /// focused field leaving the window with its cell, must not end the rename:
+    /// focus moves to the field that is still in the window. Only a field that
+    /// stays in the window and loses focus (a click elsewhere) saves.
+    func renameFieldEnded(_ field: NSTextField) {
+        guard field === renameField || renameField == nil else { return }
+        let session = renameSession
+        DispatchQueue.main.async { [weak self, weak field] in
+            guard let self, self.editing != nil, self.renameSession == session else { return }
+            if self.renameFields.allObjects.contains(where: { $0.window != nil && $0.currentEditor() != nil }) { return }
+            if let field, field.window != nil { return self.finishRename() }
+            let live = self.renameFields.allObjects.first { $0 !== field && $0.window != nil }
+            guard let live, let window = live.window else { return self.finishRename() }
+            self.renameField = live
+            if live.currentEditor() == nil {
+                window.makeFirstResponder(live)
+                live.currentEditor()?.selectAll(nil)
+            }
+        }
     }
 
     /// Return in the rename field. An empty title keeps the field open.
@@ -482,6 +510,8 @@ final class TaskListController {
         renameIsEmpty = false
         if let renameField, renameField.currentEditor() != nil { renameField.window?.makeFirstResponder(nil) }
         renameField = nil
+        renameFields.removeAllObjects()
+        renameSession += 1
     }
 
     // MARK: S-011, S-012 New project

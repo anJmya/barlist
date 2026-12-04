@@ -63,7 +63,7 @@ struct TreeRowContent: View {
                     renameRequest: controller.renameRequest,
                     onToggle: { controller.toggleComplete(uid) },
                     onRenameCommand: renameCommand,
-                    onRenameEnd: { _ in controller.finishRename() },
+                    onRenameEnd: { field in controller.renameFieldEnded(field) },
                     onRenameAppear: { field in controller.renameFieldAppeared(field) },
                     onRenameChange: { controller.renameTextChanged($0) }
                 )
@@ -78,7 +78,7 @@ struct TreeRowContent: View {
                 renameIsEmpty: controller.renameIsEmpty,
                 renameRequest: controller.renameRequest,
                 onRenameCommand: renameCommand,
-                onRenameEnd: { _ in controller.finishRename() },
+                onRenameEnd: { field in controller.renameFieldEnded(field) },
                 onRenameAppear: { field in controller.renameFieldAppeared(field) },
                 onTruncation: { controller.setTruncated(item, $0) }
             )

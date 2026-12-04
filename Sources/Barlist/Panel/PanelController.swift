@@ -111,7 +111,11 @@ final class PanelController {
     private func startWatchingOutsideClicks() {
         guard outsideClickMonitor == nil else { return }
         outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] _ in
-            MainActor.assumeIsolated { self?.panel.dismiss() }
+            MainActor.assumeIsolated {
+                // The self-test lives with clicks the person makes in other apps.
+                if BarlistPanel.holdsForSelfTest { return }
+                self?.panel.dismiss()
+            }
         }
     }
 

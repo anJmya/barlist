@@ -63,15 +63,16 @@ extension SelfTest {
 
         // Rename: the field wraps and the row grows with the text.
         press(.return, in: panel)
-        await waitUntil { tasks.renameField != nil && fieldEditorOwner(panel) === tasks.renameField }
+        await waitUntil(timeout: 2) { tasks.renameField != nil && fieldEditorOwner(panel) === tasks.renameField }
         let field = tasks.renameField
         check("S-053 the rename field wraps and shows the whole title",
               tasks.editing == l && field?.cell?.wraps == true && field?.usesSingleLineMode == false && height(l) == whole,
-              "height \(height(l)) whole \(whole)")
+              "editing \(tasks.editing.map { "\($0)" } ?? "nil"), field focused \(fieldEditorOwner(panel) === field), wraps \(field?.cell?.wraps == true), key \(panel.isKeyWindow), height \(height(l)) whole \(whole)")
         press(.right, in: panel)
         typeText(" и обсудить договор на следующий год, сроки и оплату", into: panel)
-        await waitUntil { height(l) > whole }
-        check("S-053 typing more makes the rename row taller", height(l) > whole, "\(height(l))")
+        await waitUntil(timeout: 2) { height(l) > whole }
+        check("S-053 typing more makes the rename row taller", height(l) > whole,
+              "\(height(l)), field «\(field?.currentEditor()?.string ?? field?.stringValue ?? "nil")», editing \(tasks.editing != nil)")
         press(.escape, in: panel)
         await waitUntil { height(l) == whole }
         check("S-053 Esc keeps the title; the row is the selected height again",

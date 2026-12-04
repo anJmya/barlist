@@ -77,6 +77,9 @@ final class BarlistPanel: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
 
+    /// Set by the self-test only: another app taking key status does not close the panel.
+    static var holdsForSelfTest = false
+
     /// True while a row of the tree is dragged (S-050). Set by the outline.
     var isDraggingRow = false
 
@@ -89,6 +92,17 @@ final class BarlistPanel: NSPanel {
         if attachedSheet != nil { return }
         // A row being dragged (S-050): the panel stays until the drop.
         if isDraggingRow { return }
+        // The self-test runs while the person works on this Mac: when another
+        // app takes key status (a click, a notification), the panel stays and
+        // takes it back, so the next step still finds it open.
+        if Self.holdsForSelfTest, NSWorkspace.shared.frontmostApplication != NSRunningApplication.current {
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.isVisible, !self.isKeyWindow, NSApp.keyWindow == nil else { return }
+                print("NOTE panel lost key status to \(NSWorkspace.shared.frontmostApplication?.localizedName ?? "-"); kept open and made key again")
+                self.makeKey()
+            }
+            return
+        }
         let key = NSApp.keyWindow.map { "\(type(of: $0))" } ?? NSWorkspace.shared.frontmostApplication?.localizedName ?? "-"
         dismiss(reason: "lost key status to \(key)")
     }

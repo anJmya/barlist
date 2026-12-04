@@ -54,6 +54,7 @@ enum SelfTest {
             // The checks expect done tasks to leave after 2 s (S-004); the
             // person's choice comes back at the end (S-043).
             let completedMode = CompletedTasks.shared.mode
+            BarlistPanel.holdsForSelfTest = true
             CompletedTasks.shared.mode = .afterDelay
             if runs("S-001") { await panelChecks(delegate) }
             if runs("S-002") { storeChecks(delegate) }
@@ -138,7 +139,9 @@ enum SelfTest {
         // Losing key status (what a click in another app does) closes it.
         await closePanel(controller)
         controller.show(below: status.anchor)
+        BarlistPanel.holdsForSelfTest = false
         panel.resignKey()
+        BarlistPanel.holdsForSelfTest = true
         check("S-001 losing key status closes the panel", !panel.isVisible)
 
         // Simulated: the notifications sleep/wake and a display change send.
@@ -269,24 +272,25 @@ enum SelfTest {
         // S-005
         tasks.select(task: first)
         let oldTitle = firstTask?.title ?? ""
+        let beforeReturn = "selection \(tasks.selection.map { "\($0)" } ?? "nil") first \(first.map { "\($0)" } ?? "nil") responder \(panel.firstResponder.map { "\(type(of: $0))" } ?? "nil") key \(panel.isKeyWindow) inTree \(first.map { tasks.tree.task($0) != nil } ?? false)"
         press(.return, in: panel)
-        await waitUntil { fieldEditorOwner() === tasks.renameField && tasks.renameField != nil }
+        await waitUntil(timeout: 2) { fieldEditorOwner() === tasks.renameField && tasks.renameField != nil }
         let editor = tasks.renameField?.currentEditor()
         check("S-005 Return opens the title in a field with the text selected", tasks.editingTask == first && fieldEditorOwner() === tasks.renameField
               && editor?.selectedRange == NSRange(location: 0, length: oldTitle.utf16.count),
-              "editing \(tasks.editing != nil) selected \(editor.map { NSStringFromRange($0.selectedRange) } ?? "-")")
+              "editing \(tasks.editing != nil) selected \(editor.map { NSStringFromRange($0.selectedRange) } ?? "-"); before Return: \(beforeReturn); now responder \(panel.firstResponder.map { "\(type(of: $0))" } ?? "nil")")
         typeText("Купить батон", into: panel)
         press(.return, in: panel)
         check("S-005 Return saves the new title", firstTask?.title == "Купить батон" && tasks.editing == nil && events(.renamed, first) == 1)
         check("S-005 the row stays selected after saving", tasks.selectedTask == first && !(panel.firstResponder is NSText))
         press(.return, in: panel)
-        await waitUntil { fieldEditorOwner() === tasks.renameField && tasks.renameField != nil }
+        await waitUntil(timeout: 2) { fieldEditorOwner() === tasks.renameField && tasks.renameField != nil }
         typeText("Мусор", into: panel)
         press(.escape, in: panel)
         check("S-005 Esc puts the old title back", firstTask?.title == "Купить батон" && tasks.editing == nil && panel.isVisible,
               "title \(firstTask?.title ?? "-") editing \(tasks.editing != nil) visible \(panel.isVisible) closed by \(panel.lastDismissReason)")
         press(.return, in: panel)
-        await waitUntil { fieldEditorOwner() === tasks.renameField && tasks.renameField != nil }
+        await waitUntil(timeout: 2) { fieldEditorOwner() === tasks.renameField && tasks.renameField != nil }
         press(.delete, in: panel)
         press(.return, in: panel)
         check("S-005 Return on an empty title keeps the field open and says so",
@@ -298,7 +302,7 @@ enum SelfTest {
         check("S-007 ⇧⌘Z redoes the rename", firstTask?.title == "Купить батон")
         tasks.select(task: first)
         press(.return, in: panel)
-        await waitUntil { fieldEditorOwner() === tasks.renameField && tasks.renameField != nil }
+        await waitUntil(timeout: 2) { fieldEditorOwner() === tasks.renameField && tasks.renameField != nil }
         typeText("Купить хлеб и молоко", into: panel)
         button?.performClick(nil)  // the icon closes the panel mid-edit
         await waitUntil { !panel.isVisible }
@@ -826,7 +830,9 @@ enum SelfTest {
         // The short one is selected: a selected task shows its whole title (S-053), so it is never cut.
         if let short { tasks.select(task: short.uid) }
         await synced()
-        await waitUntil { deep.map { tasks.truncated.contains(.task($0.uid)) } == true && rowTip(deep) == long }
+        // The row view must exist to carry the tooltip: bring the cut row on screen.
+        if let outline, let deep, let row = outlineRows().firstIndex(of: .task(deep.uid)) { outline.scrollRowToVisible(row) }
+        await waitUntil(timeout: 2) { deep.map { tasks.truncated.contains(.task($0.uid)) } == true && rowTip(deep) == long }
         check("Tooltips: a title cut at level 5 shows the whole title on hover; a short one has none",
               panel.allowsToolTipsWhenApplicationIsInactive && deep.map { tasks.truncated.contains(.task($0.uid)) } == true
               && short.map { !tasks.truncated.contains(.task($0.uid)) } == true
