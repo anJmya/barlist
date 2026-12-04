@@ -4,7 +4,7 @@ import SwiftData
 
 /// Sample data for snapshots: APP_SEED=1 with APP_STORE set fills an empty
 /// store. Only what a person can make in the app (S-002): titles, the
-/// project a task is in, order, completedAt, deletedAt, plus the History
+/// project a task is in, order, completedAt, deletedAt, due dates (S-060), plus the History
 /// events those actions write. Nothing the stories do not let people create.
 @MainActor
 enum SeedData {
@@ -20,28 +20,33 @@ enum SeedData {
         try? context.save()
     }
 
-    /// The task S-053 is about.
-    static let longExample = "20 декабря созвониться с директором Симплекс - Дмитрием Владимировичем. +79264265555"
+    /// The task S-053 and S-060 are about, as «20 декабря созвониться…» leaves it: due 20 December.
+    static let longExample = "Созвониться с директором Симплекс - Дмитрием Владимировичем. +79264265555"
 
     static func insert(into context: ModelContext, now: Date) {
         func ago(_ hours: Double) -> Date { now.addingTimeInterval(-hours * 3_600) }
         func event(_ kind: TaskEventKind, _ task: TaskItem, _ date: Date) {
             context.insert(TaskEvent(kind: kind, taskUID: task.uid, taskTitle: task.title, projectPath: Queries.path(of: task.project), date: date))
         }
-        func task(_ title: String, in project: Project? = nil, at index: Int, created hours: Double) -> TaskItem {
-            let task = TaskItem(title: title, project: project, sortIndex: Double(index), createdAt: ago(hours))
+        let calendar = DueDateParser.calendar
+        let today = calendar.startOfDay(for: now)
+        func inDays(_ days: Int) -> Date? { calendar.date(byAdding: .day, value: days, to: today) }
+        func task(_ title: String, in project: Project? = nil, at index: Int, created hours: Double, due: Date? = nil) -> TaskItem {
+            let task = TaskItem(title: title, project: project, sortIndex: Double(index), createdAt: ago(hours), dueDate: due)
             context.insert(task)
             event(.created, task, task.createdAt)
             return task
         }
 
-        // «Входящие»: short and long titles.
-        _ = task("Позвонить Анне", at: 0, created: 1)
-        _ = task("Записаться к стоматологу", at: 1, created: 3)
-        _ = task("Прочитать статью про local-first и выписать три идеи, которые стоит попробовать в Barlist", at: 2, created: 5)
-        // S-053: a long one that takes 3 lines in the panel.
-        _ = task(longExample, at: 3, created: 20)
-        _ = task("Продлить паспорт", at: 4, created: 26)
+        // «Входящие»: short and long titles; due today, next year, this year (S-061).
+        _ = task("Позвонить Анне", at: 0, created: 1, due: today)
+        let nextYear = calendar.component(.year, from: today) + 1
+        _ = task("Записаться к стоматологу", at: 1, created: 3, due: DueDateParser.date(day: 15, month: 1, year: nextYear, today: today))
+        _ = task("Прочитать статью про local-first и выписать три идеи, которые стоит попробовать в Barlist", at: 2, created: 5, due: inDays(5))
+        // S-053: a long one that takes 3 lines in the panel; S-060: typed as «20 декабря созвониться…».
+        _ = task(longExample, at: 3, created: 20, due: DueDateParser.date(day: 20, month: 12, year: nil, today: today))
+        // Overdue (S-061).
+        _ = task("Продлить паспорт", at: 4, created: 26, due: inDays(-3))
         _ = task("Купить батарейки для мыши", at: 5, created: 30)
 
         // Projects, five levels deep under Работа (S-010, panel-tasks-deep), all

@@ -47,12 +47,16 @@ public final class TaskItem {
     public var createdAt: Date = Date.now
     public var completedAt: Date?
     public var deletedAt: Date?
+    /// S-060: the day the task is due, at the start of that day; nil: no due date.
+    /// Optional, so a store made before it opens with a lightweight migration.
+    public var dueDate: Date?
 
-    public init(title: String, project: Project? = nil, sortIndex: Double = 0, createdAt: Date = .now) {
+    public init(title: String, project: Project? = nil, sortIndex: Double = 0, createdAt: Date = .now, dueDate: Date? = nil) {
         self.title = title
         self.project = project
         self.sortIndex = sortIndex
         self.createdAt = createdAt
+        self.dueDate = dueDate
     }
 
     public var isInInbox: Bool { project == nil }

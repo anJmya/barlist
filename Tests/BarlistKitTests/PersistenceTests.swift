@@ -183,7 +183,7 @@ struct SchemaTests {
     func attributes() {
         let names = Dictionary(uniqueKeysWithValues: schema.entities.map { ($0.name, Set($0.attributes.map(\.name))) })
         #expect(names["Project"] == ["uid", "title", "sortIndex", "isExpanded", "createdAt", "deletedAt"])
-        #expect(names["TaskItem"] == ["uid", "title", "sortIndex", "createdAt", "completedAt", "deletedAt"])
+        #expect(names["TaskItem"] == ["uid", "title", "sortIndex", "createdAt", "completedAt", "deletedAt", "dueDate"])
         #expect(names["TaskEvent"] == ["uid", "taskUID", "kindRaw", "taskTitle", "projectPath", "date"])
     }
 

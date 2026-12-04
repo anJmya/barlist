@@ -76,6 +76,7 @@ enum SelfTest {
             if runs("S-007", "S-050") { await dragChecks(delegate) }  // SelfTestDrag.swift
             if runs("S-007", "S-051") { await rowMenuChecks(delegate) }  // SelfTestRowMenu.swift
             if runs("S-053") { await longTitleChecks(delegate) }  // SelfTestLongTitle.swift
+            if runs("S-007", "S-060") { await dueDateChecks(delegate) }  // SelfTestRecognition.swift
             CompletedTasks.shared.mode = completedMode
             let seconds = Int(Date.now.timeIntervalSince(started).rounded())
             print(failures == 0 ? "SELFTEST PASS \(count) checks in \(seconds) s" : "SELFTEST FAIL \(failures) of \(count) checks in \(seconds) s")
@@ -183,7 +184,7 @@ enum SelfTest {
         let projects = (try? seeded.mainContext.fetch(FetchDescriptor<Project>())) ?? []
         let events = (try? seeded.mainContext.fetch(FetchDescriptor<TaskEvent>())) ?? []
         check("S-002 seed fills «Входящие» and projects", !tasks.filter(\.isInInbox).isEmpty && !projects.isEmpty)
-        check("S-002 seed sets only title, project, order, completedAt, deletedAt",
+        check("S-002 seed sets only title, project, order, completedAt, deletedAt, dueDate",
               projects.allSatisfy { !$0.isExpanded && $0.deletedAt == nil }
               && tasks.allSatisfy { !($0.completedAt != nil && $0.deletedAt != nil) })
         check("S-002 seed events are ones those actions write",
@@ -355,16 +356,16 @@ enum SelfTest {
         // S-008
         let menu = FooterMenu.make(for: tasks)
         let items = menu.items.filter { !$0.isSeparatorItem }
-        let rowItems = ["Переименовать", "Удалить"] + FooterMenu.moves.map(\.0) + ["Переместить в"]
+        let rowItems = ["Переименовать", "Удалить"] + FooterMenu.moves.map(\.0) + ["Переместить в", "Убрать срок"]
         check("S-008 the menu has Новый проект, Найти…, the row's actions, Отменить, Повторить, Сочетания клавиш, Настройки…, Завершить Barlist",
               items.map(\.title) == ["Новый проект", "Найти…"] + rowItems + [tasks.undoManager.undoMenuItemTitle, tasks.undoManager.redoMenuItemTitle, "Сочетания клавиш", "Настройки…", "Завершить Barlist"]
-              && items[9].title.hasPrefix("Отменить") && items[10].title.hasPrefix("Повторить"), "\(items.map(\.title))")
-        check("S-008 the menu shows ⇧⌘N, ⌘F, Return, ⌘⌫, ⌘↑, ⌘↓, ⌘], ⌘[, ⌘Z, ⇧⌘Z, ⌘/, ⌘, and ⌘Q",
-              items.map(\.keyEquivalent) == ["n", "f", "\r", "\u{8}"] + FooterMenu.moves.map(\.1) + ["", "z", "z", "/", ",", "q"]
+              && items[10].title.hasPrefix("Отменить") && items[11].title.hasPrefix("Повторить"), "\(items.map(\.title))")
+        check("S-008 the menu shows ⇧⌘N, ⌘F, Return, ⌘⌫, ⌘↑, ⌘↓, ⌘], ⌘[, ⇧⌘D, ⌘Z, ⇧⌘Z, ⌘/, ⌘, and ⌘Q",
+              items.map(\.keyEquivalent) == ["n", "f", "\r", "\u{8}"] + FooterMenu.moves.map(\.1) + ["", "d", "z", "z", "/", ",", "q"]
               && items.map(\.keyEquivalentModifierMask) == [[.command, .shift], [.command], [], [.command], [.command], [.command], [.command], [.command],
-                                                            [.command], [.command], [.command, .shift], [.command], [.command], [.command]])
+                                                            [.command], [.command, .shift], [.command], [.command, .shift], [.command], [.command], [.command]])
         check("S-008 Повторить is enabled exactly when there is something to redo",
-              items[9].isEnabled == tasks.undoManager.canUndo && items[10].isEnabled == tasks.undoManager.canRedo && items[10].isEnabled)
+              items[10].isEnabled == tasks.undoManager.canUndo && items[11].isEnabled == tasks.undoManager.canRedo && items[11].isEnabled)
         let menuButton = panel.contentView.flatMap { find(FooterMenuButton.MenuButton.self, in: $0) }
         check("S-008 the footer button is «Ещё действия», a menu button", menuButton?.accessibilityLabel() == "Ещё действия"
               && menuButton?.toolTip == "Ещё действия" && menuButton?.accessibilityRole() == .menuButton)
@@ -931,7 +932,7 @@ enum SelfTest {
     }
 
     static func sendKeyEquivalent(_ key: String, shift: Bool = false, in window: NSWindow) {
-        let code: UInt16 = switch key { case "z": 6; case "q": 12; case "n": 45; default: 0 }
+        let code: UInt16 = switch key { case "z": 6; case "q": 12; case "n": 45; case "d": 2; case "c": 8; default: 0 }
         post(characters: shift ? key.uppercased() : key, ignoring: key, code: code,
              flags: shift ? [.command, .shift] : [.command], to: window)
     }

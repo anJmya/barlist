@@ -17,6 +17,8 @@ public final class TaskStore {
     /// Called after every change, including undo and redo, with the task it touched.
     public var onChange: ((UUID?) -> Void)?
     public var now: () -> Date
+    /// The calendar due dates are read and counted in (S-060); tests set their own.
+    public var calendar: Calendar = DueDateParser.calendar
     /// S-043 «Никогда (вниз списка)»: tasks done at or after this date stay
     /// in the tree, at the bottom of their project, and are not in History
     /// yet. nil in the other modes: a done task leaves the list.
@@ -40,6 +42,7 @@ public final class TaskStore {
         public static let addProject = "добавление проекта"
         public static let deleteProject = "удаление проекта"
         public static let move = "перемещение"
+        public static let dueDate = "изменение срока"
     }
 
     // MARK: Reads
@@ -87,12 +90,16 @@ public final class TaskStore {
     // MARK: S-003 Add
 
     /// Adds a task at the top of `project` («Входящие» when nil). Empty or
-    /// blank text adds nothing and returns nil.
+    /// blank text adds nothing and returns nil. An explicit date in the text
+    /// becomes the due date and leaves the title (S-060).
     @discardableResult
     public func add(_ text: String, to project: Project? = nil) -> TaskItem? {
-        guard let title = Self.cleanTitle(text) else { return nil }
+        guard let typed = Self.cleanTitle(text) else { return nil }
+        let parsed = DueDateParser.parse(typed, today: now(), calendar: calendar)
+        let title = parsed?.title ?? typed
         let sortIndex = Ordering.indexAtTop(of: openTasks(in: project).map(\.sortIndex))
-        let snapshot = Snapshot(uid: UUID(), title: title, projectUID: project?.uid, sortIndex: sortIndex, createdAt: now())
+        let snapshot = Snapshot(uid: UUID(), title: title, projectUID: project?.uid, sortIndex: sortIndex, createdAt: now(),
+                                dueDate: parsed?.dueDate)
         let eventUID = insert(snapshot)
         record(ActionName.add, task: snapshot.uid,
                undo: { store in store.removeInserted(snapshot.uid, event: eventUID) },
@@ -107,6 +114,7 @@ public final class TaskStore {
         let projectUID: UUID?
         let sortIndex: Double
         let createdAt: Date
+        let dueDate: Date?
     }
 
     @discardableResult
@@ -114,7 +122,7 @@ public final class TaskStore {
         let project = project(snapshot.projectUID)
         // Insert first, then link: a model created with a relationship to an
         // inserted project is inserted once more by context.insert.
-        let task = TaskItem(title: snapshot.title, sortIndex: snapshot.sortIndex, createdAt: snapshot.createdAt)
+        let task = TaskItem(title: snapshot.title, sortIndex: snapshot.sortIndex, createdAt: snapshot.createdAt, dueDate: snapshot.dueDate)
         task.uid = snapshot.uid
         context.insert(task)
         task.project = project
@@ -153,26 +161,46 @@ public final class TaskStore {
 
     /// Saves a new title and writes `renamed`. Returns false and changes
     /// nothing for an empty title; true when the title is unchanged too.
+    /// A date in the new text sets a new due date and leaves the title
+    /// (S-060); without one the due date stays. Undo puts both back.
     @discardableResult
     public func rename(_ uid: UUID, to text: String) -> Bool {
-        guard let title = Self.cleanTitle(text), let task = task(uid) else { return false }
+        guard let typed = Self.cleanTitle(text), let task = task(uid) else { return false }
+        let parsed = DueDateParser.parse(typed, today: now(), calendar: calendar)
+        let title = parsed?.title ?? typed
         let old = task.title
-        guard title != old else { return true }
+        let oldDue = task.dueDate
+        let due = parsed?.dueDate ?? oldDue
+        guard title != old || due != oldDue else { return true }
         let eventUID = UUID()
         let date = now()
         let apply: (TaskStore) -> Void = { store in
             guard let task = store.task(uid) else { return }
             task.title = title
-            store.writeEvent(.renamed, for: task, uid: eventUID, date: date)
+            task.dueDate = due
+            if title != old { store.writeEvent(.renamed, for: task, uid: eventUID, date: date) }
         }
         apply(self)
         record(ActionName.rename, task: uid,
                undo: { store in
                    store.task(uid)?.title = old
+                   store.task(uid)?.dueDate = oldDue
                    store.deleteEvent(eventUID)
                },
                redo: apply)
         return true
+    }
+
+    // MARK: S-060 Due date
+
+    /// «Убрать срок»: the task has no due date any more. One undo step,
+    /// «Отменить изменение срока». No History line: History is about where tasks are.
+    public func clearDueDate(_ uid: UUID) {
+        guard let task = task(uid), let old = task.dueDate else { return }
+        task.dueDate = nil
+        record(ActionName.dueDate, task: uid,
+               undo: { store in store.task(uid)?.dueDate = old },
+               redo: { store in store.task(uid)?.dueDate = nil })
     }
 
     // MARK: S-006 Delete

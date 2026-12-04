@@ -555,6 +555,19 @@ final class TaskListController {
 
     var canDeleteSelected: Bool { selection?.isTask == true || selection?.isProject == true }
 
+    // MARK: S-060 Due date
+
+    /// The selected task's due date, for «Убрать срок».
+    var selectedDueDate: Date? { selectedTask.flatMap { tree.task($0) }?.dueDate }
+
+    /// «Убрать срок» (⇧⌘D): the task keeps its title and loses its due date; ⌘Z brings it back.
+    func clearDueDate(_ uid: UUID? = nil) {
+        guard let uid = uid ?? selectedTask, store.task(uid)?.dueDate != nil else { return }
+        finishRename()
+        store.clearDueDate(uid)
+        announce("Срок убран")
+    }
+
     // MARK: S-017, S-018 Move
 
     /// ⌘↑ ⌘↓ ⌘] ⌘[ on the selected row. The row stays selected and on screen.
@@ -903,6 +916,7 @@ final class TaskListController {
         case ("z", [.command]) where editing == nil: undo()
         case ("z", [.command, .shift]) where editing == nil: redo()
         case ("n", [.command, .shift]) where page == .tasks: newProjectCommand()
+        case ("d", [.command, .shift]) where page == .tasks && selectedDueDate != nil: clearDueDate()
         case ("q", [.command]): quit()
         case (",", [.command]): showSettings()
         default: return false

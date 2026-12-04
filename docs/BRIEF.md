@@ -14,7 +14,7 @@ Bundle id: `com.anton.barlist`. Исследование: [research/menubar-todo
 
 ## Data
 - Project: title, parent (Project?), children, sortIndex, isExpanded, createdAt, deletedAt?
-- TaskItem: title, project (Project?, если nil, то «Входящие»), sortIndex, createdAt, completedAt?, deletedAt?
+- TaskItem: title, project (Project?, если nil, то «Входящие»), sortIndex, createdAt, completedAt?, deletedAt?, dueDate? (срок, только день; S-060)
 - TaskEvent: kind (created / completed / uncompleted / deleted / restored / renamed), taskTitle, projectPath, date. Это журнал Истории.
 
 Схема с первого дня готова к CloudKit: связи опциональны, у полей есть значения по умолчанию, нет `.unique`.

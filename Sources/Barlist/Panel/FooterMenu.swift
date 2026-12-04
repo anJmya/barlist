@@ -29,6 +29,8 @@ enum FooterMenu {
             menu.addItem(item(title, key: key, enabled: controller.canMoveSelected(direction)) { controller.moveSelected(direction) })
         }
         menu.addItem(moveToItem(for: controller.selection, controller: controller))
+        // S-060: the selected task's due date.
+        menu.addItem(clearDueItem(enabled: controller.selectedDueDate != nil) { controller.clearDueDate() })
         menu.addItem(.separator())
         menu.addItem(item(undo.undoMenuItemTitle, key: "z", enabled: undo.canUndo) { controller.undo() })
         menu.addItem(item(undo.redoMenuItemTitle, key: "z", modifiers: [.command, .shift], enabled: undo.canRedo) { controller.redo() })
@@ -133,6 +135,11 @@ enum FooterMenu {
     /// «Переименовать», shown with Return (it is a list key, not a menu shortcut).
     static func renameItem(enabled: Bool = true, action: @escaping () -> Void) -> NSMenuItem {
         item("Переименовать", key: "\r", modifiers: [], enabled: enabled, action: action)
+    }
+
+    /// «Убрать срок», shown with ⇧⌘D (S-060).
+    static func clearDueItem(enabled: Bool = true, action: @escaping () -> Void) -> NSMenuItem {
+        item("Убрать срок", key: "d", modifiers: [.command, .shift], enabled: enabled, action: action)
     }
 
     /// «Удалить», shown with ⌘⌫.

@@ -13,7 +13,7 @@ import SwiftUI
 enum Snapshot {
     /// Page names from docs/STORIES.md ("Screens:"), plus the icon itself.
     static let pages = ["panel-tasks", "panel-tasks-empty", "panel-tasks-deep", "panel-tasks-search", "panel-tasks-done", "panel-edit", "panel-edit-project",
-                        "panel-tasks-long", "panel-edit-long",
+                        "panel-tasks-long", "panel-edit-long", "panel-tasks-due",
                         "panel-footer-menu", "panel-menu", "panel-menu-task", "panel-shortcuts", "panel-icon-hidden", "status-item"] + historyPages
 
     static func runIfRequested(delegate: AppDelegate) {
@@ -126,6 +126,9 @@ enum Snapshot {
                 tasks.select(task: long.uid)
                 tasks.beginRename(task: long.uid)
             }
+        case "panel-tasks-due":
+            // S-060 to S-062: due dates past, today, this year and next; the 20 December call with its phone.
+            if let next = tasks.rows.first(where: { $0.title == "Записаться к стоматологу" }) { tasks.select(task: next.uid) }
         case "panel-menu":
             tasks.select(work)
         case "panel-menu-task":
