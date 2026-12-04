@@ -60,6 +60,8 @@ extension SelfTest {
         await waitUntil { !window.isVisible }
         check("S-040 closing Settings closes the window", !window.isVisible)
         if let frontBefore, frontBefore != me {
+            // macOS hands activation back asynchronously.
+            await waitUntil(timeout: 2) { !NSApp.isActive && NSWorkspace.shared.frontmostApplication == frontBefore }
             check("S-040 closing Settings gives the keyboard back to \(frontBefore.localizedName ?? "the app before")",
                   !NSApp.isActive && NSWorkspace.shared.frontmostApplication == frontBefore,
                   "front \(NSWorkspace.shared.frontmostApplication?.localizedName ?? "-")")

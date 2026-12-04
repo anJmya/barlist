@@ -12,6 +12,9 @@ extension SelfTest {
         delegate.statusItem.item.button?.performClick(nil)
         await waitUntil { panel.isVisible }
         _ = await waitForKey(panel)
+        // Open is ready when «Новая задача» has the cursor: after a search the
+        // field comes back on SwiftUI's next update, and focus follows it.
+        await waitUntil { fieldEditorOwner(panel) === delegate.tasks.addField }
     }
 
     /// Closes the panel and waits out the status item's guard against a
