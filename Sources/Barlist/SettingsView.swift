@@ -62,7 +62,34 @@ struct GeneralSettings: View {
         StartupSettings()
         CompletedTasksSettings()
         Section {
-            LabeledContent("Версия", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
+            AboutRow()
+        }
+    }
+}
+
+/// The app's icon, name and version, at the foot of «Основные» (S-052):
+/// the one place inside Barlist where its icon shows.
+struct AboutRow: View {
+    static let iconSize = Space.section
+
+    private var version: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+    }
+
+    var body: some View {
+        LabeledContent {
+            Text("Версия \(version)")
+                .foregroundStyle(.secondary)
+        } label: {
+            Label {
+                Text("Barlist")
+            } icon: {
+                Image(nsImage: NSApp.applicationIconImage)
+                    .resizable()
+                    .frame(width: Self.iconSize, height: Self.iconSize)
+                    .accessibilityHidden(true)
+            }
+            .labelStyle(.titleAndIcon)
         }
     }
 }

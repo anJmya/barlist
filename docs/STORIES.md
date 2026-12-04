@@ -483,8 +483,8 @@ Status: done (also unified the spelling of Space: the global shortcut in «Со�
 As the user, I see a proper Barlist icon in Settings, Finder and Login Items.
 Screens: settings
 Acceptance:
-- [snap] Иконка Liquid Glass, читается в светлой, тёмной и tinted версиях.
-Status: todo
+- [x] [snap] Иконка Liquid Glass, читается в светлой, тёмной и tinted версиях. (tools/icon_review.sh: Default, Dark, TintedDark, ClearLight, 32 и 16 pt; отдельно TintedLight и ClearDark; settings)
+Status: done (the icon from commit 1cf6718 reads in every look, no change to it. Settings had no place that showed it: the last row of «Основные» is now the icon, «Barlist» and «Версия 0.1» instead of the bare «Версия» row. Self-test checks the compiled icon is in the bundle. Unverified by hand: Finder and Системные настройки > Объекты входа)
 
 ### S-053 Видеть длинную задачу целиком
 As the user, I read a long task like «20 декабря созвониться с директором Симплекс - Дмитрием Владимировичем. +79264265555» without hovering over it.

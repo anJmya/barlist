@@ -10,6 +10,14 @@ extension SelfTest {
         let controller = delegate.panel!
         let tasks = delegate.tasks
         let me = NSRunningApplication.current
+        // S-052: the compiled Icon Composer icon is in the bundle, so Finder,
+        // Login Items and Settings («Основные», the last row) show it.
+        let resources = Bundle.main.resourceURL
+        check("S-052 the bundle holds the Liquid Glass icon (Assets.car, AppIcon.icns, CFBundleIconName AppIcon)",
+              resources.map { FileManager.default.fileExists(atPath: $0.appending(path: "Assets.car").path)
+                  && FileManager.default.fileExists(atPath: $0.appending(path: "AppIcon.icns").path) } == true
+              && Bundle.main.object(forInfoDictionaryKey: "CFBundleIconName") as? String == "AppIcon"
+              && NSWorkspace.shared.icon(forFile: Bundle.main.bundlePath).representations.count > 0)
         // The panel's content sets `openSettings` once it has appeared.
         if !controller.isOpen { controller.show(below: delegate.statusItem.anchor) }
         _ = await waitForKey(controller.panel)
