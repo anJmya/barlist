@@ -120,7 +120,48 @@ final class TreeOutlineView: NSOutlineView {
 /// Draws the selection as the panel always has: an accent fill with
 /// rounded corners, inset from the panel's edges. Always emphasized, so the
 /// triangle turns white on it even though the outline never takes focus.
-final class TreeRowView: NSTableRowView {
+/// Hover help: the whole title over a cut title (S-053), the full date over
+/// the due date (S-061). The cells let the mouse through (S-050), so the row has them.
+final class TreeRowView: NSTableRowView, NSViewToolTipOwner {
+    /// The whole title, only when the row cuts it.
+    var titleTip: String? { didSet { if titleTip != oldValue { updateTips() } } }
+    /// «Срок: 20 декабря 2026» over the due date, and how wide the date is.
+    var dueTip: (text: String, width: CGFloat)? {
+        didSet { if dueTip?.text != oldValue?.text || dueTip?.width != oldValue?.width { updateTips() } }
+    }
+    private var dueTag: NSView.ToolTipTag?
+
+    /// The due date's rect: at the right, inside the cell's trailing padding.
+    var dueRect: NSRect? {
+        dueTip.map { NSRect(x: bounds.maxX - Space.lg - $0.width - Space.xs, y: 0, width: $0.width + 2 * Space.xs, height: bounds.height) }
+    }
+
+    /// What hovering at `point` shows; nil: nothing.
+    func tip(at point: NSPoint) -> String? {
+        if let dueTip, let dueRect, dueRect.contains(point) { return dueTip.text }
+        return titleTip
+    }
+
+    private func updateTips() {
+        removeAllToolTips()
+        dueTag = nil
+        let due = dueRect
+        if titleTip != nil {
+            addToolTip(due.map { NSRect(x: 0, y: 0, width: $0.minX, height: bounds.height) } ?? bounds, owner: self, userData: nil)
+        }
+        if let due { dueTag = addToolTip(due, owner: self, userData: nil) }
+    }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        let changed = newSize != frame.size
+        super.setFrameSize(newSize)
+        if changed { updateTips() }
+    }
+
+    func view(_ view: NSView, stringForToolTip tag: NSView.ToolTipTag, point: NSPoint, userData data: UnsafeMutableRawPointer?) -> String {
+        (tag == dueTag ? dueTip?.text : titleTip) ?? ""
+    }
+
     override var isEmphasized: Bool {
         get { true }
         set {}
@@ -224,7 +265,7 @@ final class TreeOutlineCoordinator: NSObject, NSOutlineViewDataSource, NSOutline
         outline.sizeLastColumnToFit()
         remeasureAll()
         syncSelection(in: outline)
-        for item in controller.truncated { updateToolTip(item) }
+        for row in 0..<outline.numberOfRows { if let item = item(outline.item(atRow: row)) { updateToolTip(item) } }
     }
 
     // MARK: Row heights (S-053)
@@ -262,7 +303,8 @@ final class TreeOutlineCoordinator: NSObject, NSOutlineViewDataSource, NSOutline
     /// for the tooltip.
     private func taskHeight(_ item: TreeItem, title: String) -> CGFloat {
         guard cellWidth > 0 else { return TaskRow.height }
-        let width = TitleMetrics.titleWidth(cellWidth: cellWidth - CGFloat(controller.tree.level(of: item)) * TreeOutlineView.indent)
+        let width = TitleMetrics.titleWidth(cellWidth: cellWidth - CGFloat(controller.tree.level(of: item)) * TreeOutlineView.indent,
+                                            due: controller.dueText(item))
         let isEditing = controller.editing == item
         let text = isEditing ? controller.renameText : title
         let whole = TitleMetrics.rowHeight(text, width: width, maxLines: nil)
@@ -363,20 +405,26 @@ final class TreeOutlineCoordinator: NSObject, NSOutlineViewDataSource, NSOutline
 
     func outlineView(_ outlineView: NSOutlineView, rowViewForItem item: Any) -> NSTableRowView? {
         let row = TreeRowView()
-        if let item = self.item(item) { row.toolTip = toolTip(item) }
+        if let item = self.item(item) { setTips(of: row, for: item) }
         return row
     }
 
-    /// The whole title, only for a row whose title is cut.
-    private func toolTip(_ item: TreeItem) -> String? {
-        controller.truncated.contains(item) ? controller.title(of: item) : nil
+    /// The whole title, only for a row whose title is cut; the full due date over the date.
+    private func setTips(of row: TreeRowView, for item: TreeItem) {
+        row.titleTip = controller.truncated.contains(item) ? controller.title(of: item) : nil
+        if let text = controller.dueText(item), case .task(let uid) = item, let task = controller.tree.task(uid),
+           let label = controller.dueLabel(task) {
+            row.dueTip = (label.help, TitleMetrics.dueWidth(text))
+        } else {
+            row.dueTip = nil
+        }
     }
 
     func updateToolTip(_ item: TreeItem) {
         guard let outline, let node = nodes[item] else { return }
         let row = outline.row(forItem: node)
-        guard row >= 0 else { return }
-        outline.rowView(atRow: row, makeIfNecessary: false)?.toolTip = toolTip(item)
+        guard row >= 0, let view = outline.rowView(atRow: row, makeIfNecessary: false) as? TreeRowView else { return }
+        setTips(of: view, for: item)
     }
 
     func outlineView(_ outlineView: NSOutlineView, viewFor tableColumn: NSTableColumn?, item: Any) -> NSView? {

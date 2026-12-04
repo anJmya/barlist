@@ -222,3 +222,78 @@ struct DueDateStoreTests {
         #expect(store.openTasks().map(\.title) == ["Раньше", "Позже"])
     }
 }
+
+@Suite("S-061 Due date in the row")
+struct DueLabelTests {
+    private func label(_ due: Date, today: Date = DueCalendar.today) -> DueLabel {
+        DueLabel(due: due, today: today, calendar: DueCalendar.calendar)
+    }
+
+    @Test("Today: «Сегодня», at any hour of the day")
+    func today() {
+        let shown = label(DueCalendar.day(2026, 12, 4))
+        #expect(shown.state == .today)
+        #expect(shown.text == "Сегодня")
+        #expect(shown.help == "Срок: 4 декабря 2026")
+        #expect(shown.accessibility == "срок сегодня")
+        #expect(shown.inSentence == "срок сегодня")
+        #expect(label(DueCalendar.day(2026, 12, 4), today: DueCalendar.day(2026, 12, 4, hour: 23)).state == .today)
+    }
+
+    @Test("Later this year: «20 дек»")
+    func thisYear() {
+        let shown = label(DueCalendar.day(2026, 12, 20))
+        #expect(shown.state == .future)
+        #expect(shown.text == "20 дек")
+        #expect(shown.help == "Срок: 20 декабря 2026")
+        #expect(shown.accessibility == "срок 20 декабря")
+        #expect(shown.inSentence == "срок 20 дек")
+    }
+
+    @Test("Another year: «20 дек 2027»")
+    func otherYear() {
+        let shown = label(DueCalendar.day(2027, 1, 15))
+        #expect(shown.state == .future)
+        #expect(shown.text == "15 янв 2027")
+        #expect(shown.accessibility == "срок 15 января 2027")
+        #expect(label(DueCalendar.day(2025, 5, 3)).text == "3 мая 2025")
+    }
+
+    @Test("Past: overdue, from yesterday on")
+    func overdue() {
+        let shown = label(DueCalendar.day(2026, 12, 3))
+        #expect(shown.state == .overdue)
+        #expect(shown.text == "3 дек")
+        #expect(shown.accessibility == "просрочено, срок 3 декабря")
+        #expect(shown.spoken == "срок 3 декабря")
+        #expect(label(DueCalendar.day(2025, 12, 20)).state == .overdue)
+    }
+
+    @Test("A new day changes the state: future, then today, then overdue")
+    func dayChange() {
+        let due = DueCalendar.day(2026, 12, 5)
+        #expect(label(due).state == .future)
+        #expect(label(due, today: DueCalendar.day(2026, 12, 5, hour: 0)).state == .today)
+        #expect(label(due, today: DueCalendar.day(2026, 12, 6, hour: 0)).state == .overdue)
+        #expect(label(due, today: DueCalendar.day(2027, 1, 2)).text == "5 дек 2026")
+    }
+}
+
+@MainActor
+@Suite("S-061 Due date in History")
+struct DueDateHistoryTests {
+    @Test("A History line carries the task's due date")
+    func historyLine() throws {
+        let container = try BarlistSchema.container()
+        let store = TaskStore(context: container.mainContext, now: { DueCalendar.today })
+        store.calendar = DueCalendar.calendar
+        let due = try #require(store.add("Позвонить 20.12"))
+        let plain = try #require(store.add("Купить хлеб"))
+        store.setCompleted(due.uid, true)
+        store.delete(plain.uid)
+        let lines = store.history()
+        #expect(lines.first { $0.taskUID == due.uid }?.dueDate == DueCalendar.day(2026, 12, 20))
+        #expect(lines.first { $0.taskUID == plain.uid }.map { $0.dueDate == nil } == true)
+        #expect(lines.first { $0.taskUID == due.uid }?.title == "Позвонить")
+    }
+}

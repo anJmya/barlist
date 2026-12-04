@@ -78,7 +78,7 @@ enum SeedData {
         _ = task("Выбрать плитку", in: repair, at: 0, created: 70)
 
         // Done and deleted: they live in History.
-        let done = task("Оплатить интернет", at: 6, created: 50)
+        let done = task("Оплатить интернет", at: 6, created: 50, due: inDays(-1))
         done.completedAt = ago(20)
         event(.completed, done, ago(20))
         let doneWork = task("Отправить счёт клиенту", in: work, at: 1, created: 60)

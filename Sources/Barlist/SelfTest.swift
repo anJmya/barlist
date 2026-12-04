@@ -77,6 +77,7 @@ enum SelfTest {
             if runs("S-007", "S-051") { await rowMenuChecks(delegate) }  // SelfTestRowMenu.swift
             if runs("S-053") { await longTitleChecks(delegate) }  // SelfTestLongTitle.swift
             if runs("S-007", "S-060") { await dueDateChecks(delegate) }  // SelfTestRecognition.swift
+            if runs("S-061") { await dueRowChecks(delegate) }
             CompletedTasks.shared.mode = completedMode
             let seconds = Int(Date.now.timeIntervalSince(started).rounded())
             print(failures == 0 ? "SELFTEST PASS \(count) checks in \(seconds) s" : "SELFTEST FAIL \(failures) of \(count) checks in \(seconds) s")
@@ -828,7 +829,7 @@ enum SelfTest {
         let short = store.add("Кнопка", to: store.project(chain[4].uid))
         func rowTip(_ task: TaskItem?) -> String? {
             guard let outline, let task, let row = outlineRows().firstIndex(of: .task(task.uid)) else { return nil }
-            return outline.rowView(atRow: row, makeIfNecessary: false)?.toolTip
+            return (outline.rowView(atRow: row, makeIfNecessary: false) as? TreeRowView)?.titleTip
         }
         // The short one is selected: a selected task shows its whole title (S-053), so it is never cut.
         if let short { tasks.select(task: short.uid) }

@@ -538,7 +538,7 @@ Acceptance:
 - [snap] panel-tasks-due: задачи со сроком в прошлом, сегодня, в этом году и в следующем; длинная задача со сроком; светлая и тёмная темы.
 - [unit] Форматирование и состояние срока (прошёл, сегодня, будущий) от заданной «сегодняшней» даты.
 - [self] Смена дня пересчитывает состояние без перезапуска.
-Status: todo
+Status: done
 
 ### S-062 Скопировать телефон из задачи кликом
 As the user, I click the phone number in a task and it is copied, ready to paste into my phone or a messenger.

@@ -130,9 +130,17 @@ struct HistoryRow: View {
             VStack(alignment: .leading, spacing: 0) {
                 RowTitle(title: entry.title)
                     .foregroundStyle(isSelected ? AnyShapeStyle(Palette.onAccent) : AnyShapeStyle(.primary))
-                RowTitle(title: History.shownPath(entry.projectPath))
-                    .font(.caption)
-                    .foregroundStyle(isSelected ? AnyShapeStyle(Palette.onAccent.opacity(0.8)) : AnyShapeStyle(.secondary))
+                HStack(spacing: Space.xs) {
+                    RowTitle(title: History.shownPath(entry.projectPath))
+                    // S-061: the due date it had, grey, never red: the task is out of the list.
+                    if let due {
+                        Text("· \(due.inSentence)")
+                            .lineLimit(1)
+                            .fixedSize()
+                    }
+                }
+                .font(.caption)
+                .foregroundStyle(isSelected ? AnyShapeStyle(Palette.onAccent.opacity(0.8)) : AnyShapeStyle(.secondary))
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if isHovered {
@@ -156,8 +164,12 @@ struct HistoryRow: View {
         .onHover { isHovered = $0 }
         .accessibilityElement(children: .ignore)
         .accessibilityAction(named: "Восстановить", onRestore)
-        .accessibilityLabel("\(entry.isDeleted ? "Удалена" : "Выполнена"): \(entry.title), \(History.shownPath(entry.projectPath)), \(History.time(entry.date))")
+        .accessibilityLabel("\(entry.isDeleted ? "Удалена" : "Выполнена"): \(entry.title), \(History.shownPath(entry.projectPath)), \(due.map { "\($0.spoken), " } ?? "")\(History.time(entry.date))")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private var due: DueLabel? {
+        entry.dueDate.map { DueLabel(due: $0, today: .now) }
     }
 
     private var markStyle: AnyShapeStyle {

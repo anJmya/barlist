@@ -87,4 +87,79 @@ extension SelfTest {
         if let plain { store.delete(plain.uid) }
         controller.close()
     }
+
+    // MARK: S-061
+
+    static func dueRowChecks(_ delegate: AppDelegate) async {
+        let controller = delegate.panel!
+        let panel = controller.panel!
+        let tasks = delegate.tasks
+        let store = tasks.store
+        let clock = store.now
+        await openPanel(delegate)
+        guard let outline = panel.contentView.flatMap({ Snapshot.findOutline(in: $0) }) else {
+            check("S-061 setup: the outline", false)
+            return
+        }
+        func rows() -> [TreeItem] { (0..<outline.numberOfRows).compactMap { (outline.item(atRow: $0) as? TreeNode)?.item } }
+        func synced() async { await waitUntil { rows() == tasks.visible } }
+        func rowView(_ item: TreeItem) -> TreeRowView? {
+            rows().firstIndex(of: item).flatMap { outline.rowView(atRow: $0, makeIfNecessary: false) as? TreeRowView }
+        }
+        func height(_ item: TreeItem) -> CGFloat { rows().firstIndex(of: item).map { outline.rect(ofRow: $0).height } ?? -1 }
+        let calendar = store.calendar
+        let now = clock()
+        guard let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) else { return }
+        let parts = calendar.dateComponents([.day, .month], from: tomorrow)
+        let typed = "Сдать отчёт \(parts.day ?? 1).\(String(format: "%02d", parts.month ?? 1))"
+
+        tasks.focusNewTask()
+        tasks.setExpanded(.inbox, true)
+        guard let task = store.add(typed), let long = store.add(SeedData.longExample + " 20.12") else {
+            check("S-061 setup: two tasks with due dates", false)
+            return
+        }
+        let item = TreeItem.task(task.uid), longItem = TreeItem.task(long.uid)
+        await synced()
+        let label = tasks.dueLabel(task)
+        check("S-061 a task due tomorrow shows its short date in grey, with «Срок: …» as hover help",
+              task.dueDate == tomorrow && label?.state == .future && label?.text == DueLabel(due: tomorrow, today: now, calendar: calendar).text
+              && rowView(item)?.dueTip?.text == label?.help && label?.help.hasPrefix("Срок: ") == true,
+              "\(label.map { "\($0.state) «\($0.text)»" } ?? "nil"), tip «\(rowView(item)?.dueTip?.text ?? "nil")»")
+
+        // The long task wraps beside the date, not under it (S-053 rows).
+        if let row = rows().firstIndex(of: longItem), let due = tasks.dueText(longItem) {
+            let cell = outline.frameOfCell(atColumn: 0, row: row).width
+            let beside = TitleMetrics.rowHeight(long.title, width: TitleMetrics.titleWidth(cellWidth: cell, due: due), maxLines: 2)
+            check("S-061 a long title wraps beside the due date, which keeps its width",
+                  height(longItem) == beside && TitleMetrics.titleWidth(cellWidth: cell, due: due) < TitleMetrics.titleWidth(cellWidth: cell),
+                  "height \(height(longItem)), wanted \(beside)")
+        }
+
+        // Midnight: «Сегодня», without a relaunch.
+        let version = tasks.version
+        store.now = { now.addingTimeInterval(86_400) }
+        NotificationCenter.default.post(name: .NSCalendarDayChanged, object: nil)
+        await waitUntil { tasks.dueLabel(task)?.state == .today }
+        await synced()
+        check("S-061 at midnight the row says «Сегодня» (accent), without a relaunch",
+              tasks.dueLabel(task)?.state == .today && tasks.dueLabel(task)?.text == "Сегодня" && tasks.version > version
+              && rowView(item)?.dueTip?.text == tasks.dueLabel(task)?.help)
+
+        // The Mac wakes a day later: overdue, red.
+        store.now = { now.addingTimeInterval(2 * 86_400) }
+        NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.didWakeNotification, object: NSWorkspace.shared)
+        await waitUntil { tasks.dueLabel(task)?.state == .overdue }
+        check("S-061 after a wake on a later day the date is overdue (red), VoiceOver says «просрочено»",
+              tasks.dueLabel(task)?.state == .overdue && tasks.dueLabel(task)?.accessibility.hasPrefix("просрочено, срок ") == true)
+
+        store.now = clock
+        NotificationCenter.default.post(name: .NSCalendarDayChanged, object: nil)
+        await waitUntil { tasks.dueLabel(task)?.state == .future }
+        check("S-061 back on today the date is in the future again", tasks.dueLabel(task)?.state == .future)
+
+        store.delete(task.uid)
+        store.delete(long.uid)
+        controller.close()
+    }
 }

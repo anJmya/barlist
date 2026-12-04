@@ -1,7 +1,8 @@
 import BarlistKit
 import SwiftUI
 
-/// One task: the circle (S-004) and the title, or the rename field (S-005).
+/// One task: the circle (S-004), the title or the rename field (S-005), and
+/// the due date at the right (S-061).
 /// Takes plain values and closures, so the outline view (TaskTreeView) can
 /// host it in its cells; the outline draws the selection behind it.
 struct TaskRow: View {
@@ -13,6 +14,8 @@ struct TaskRow: View {
 
     let title: String
     let isDone: Bool
+    /// The due date as the row shows it; hidden while renaming.
+    var due: DueLabel? = nil
     let isSelected: Bool
     let isEditing: Bool
     let renameIsEmpty: Bool
@@ -36,6 +39,15 @@ struct TaskRow: View {
                 } else {
                     TaskTitleLabel(title: title, maxLines: isSelected ? nil : TitleMetrics.collapsedLines,
                                    isDone: isDone, color: titleColor)
+                    if let due {
+                        // S-061: on the first line, at the right; the title wraps beside it.
+                        Text(due.text)
+                            .font(Font(TitleMetrics.dueFont))
+                            .foregroundStyle(dueStyle(due))
+                            .lineLimit(1)
+                            .frame(width: TitleMetrics.dueWidth(due.text), height: TitleMetrics.lineHeight, alignment: .trailing)
+                            .accessibilityLabel(isDone ? due.spoken : due.accessibility)
+                    }
                 }
             }
             .padding(.vertical, TitleMetrics.inset)
@@ -49,6 +61,18 @@ struct TaskRow: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    /// Red for a passed day, the accent for today, grey otherwise; grey for
+    /// a done task; the text color on the selection.
+    private func dueStyle(_ due: DueLabel) -> AnyShapeStyle {
+        if isSelected { return AnyShapeStyle(Palette.onAccent) }
+        if isDone { return AnyShapeStyle(.secondary) }
+        return switch due.state {
+        case .overdue: AnyShapeStyle(Color(nsColor: .systemRed))
+        case .today: AnyShapeStyle(Palette.accentText)
+        case .future: AnyShapeStyle(.secondary)
+        }
     }
 
     private var titleColor: NSColor {
@@ -97,9 +121,18 @@ enum TitleMetrics {
     }
 
     /// The title's width in a task row whose cell is `cellWidth` wide
-    /// (TreeRowContent's padding, the circle and the gap after it).
-    static func titleWidth(cellWidth: CGFloat) -> CGFloat {
-        cellWidth - Space.xs - Space.lg - TaskRow.iconWidth - Space.sm
+    /// (TreeRowContent's padding, the circle and the gap after it, and the
+    /// due date with its gap when the row shows one).
+    static func titleWidth(cellWidth: CGFloat, due: String? = nil) -> CGFloat {
+        cellWidth - Space.xs - Space.lg - TaskRow.iconWidth - Space.sm - (due.map { dueWidth($0) + Space.sm } ?? 0)
+    }
+
+    /// The due date's font (S-061): a step smaller than the title, digits all one width.
+    static let dueFont = NSFont.monospacedDigitSystemFont(ofSize: NSFont.preferredFont(forTextStyle: .callout).pointSize, weight: .regular)
+
+    /// The due date's width; the row and the outline's height measure agree on it.
+    static func dueWidth(_ text: String) -> CGFloat {
+        ceil((text as NSString).size(withAttributes: [.font: dueFont]).width)
     }
 }
 

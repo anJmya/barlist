@@ -41,10 +41,12 @@ extension SelfTest {
         check("S-053 a long task takes 2 lines, cut at the end; a short one stays 28 pt",
               height(l) == twoLines && twoLines > TaskRow.height && whole > twoLines && height(a) == TaskRow.height,
               "long \(height(l)) (2 lines \(twoLines), whole \(whole)), short \(height(a))")
-        await waitUntil { rows().firstIndex(of: l).flatMap { outline.rowView(atRow: $0, makeIfNecessary: false)?.toolTip } == long.title }
+        func tip(_ item: TreeItem) -> String? {
+            rows().firstIndex(of: item).flatMap { (outline.rowView(atRow: $0, makeIfNecessary: false) as? TreeRowView)?.titleTip }
+        }
+        await waitUntil { tip(l) == long.title }
         check("S-053 only the cut title has the full-text tooltip",
-              tasks.truncated.contains(l) && !tasks.truncated.contains(a)
-              && rows().firstIndex(of: l).flatMap { outline.rowView(atRow: $0, makeIfNecessary: false)?.toolTip } == long.title)
+              tasks.truncated.contains(l) && !tasks.truncated.contains(a) && tip(l) == long.title && tip(a) == nil)
 
         // ↓ through the rows: each press moves one row, the selected long task opens up and closes again.
         tasks.select(a)

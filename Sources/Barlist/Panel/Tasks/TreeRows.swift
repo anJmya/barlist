@@ -57,6 +57,7 @@ struct TreeRowContent: View {
                 TaskRow(
                     title: task.title,
                     isDone: task.completedAt != nil,
+                    due: controller.dueLabel(task),
                     isSelected: isSelected,
                     isEditing: isEditing,
                     renameIsEmpty: controller.renameIsEmpty,

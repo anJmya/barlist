@@ -15,14 +15,17 @@ public struct HistoryEntry: Identifiable, Hashable, Sendable {
     /// "Работа / Сайт", "" for «Входящие».
     public let projectPath: String
     public let date: Date
+    /// The task's due date, if it has one (S-061).
+    public let dueDate: Date?
 
-    public init(id: UUID, taskUID: UUID, kind: TaskEventKind, title: String, projectPath: String, date: Date) {
+    public init(id: UUID, taskUID: UUID, kind: TaskEventKind, title: String, projectPath: String, date: Date, dueDate: Date? = nil) {
         self.id = id
         self.taskUID = taskUID
         self.kind = kind
         self.title = title
         self.projectPath = projectPath
         self.date = date
+        self.dueDate = dueDate
     }
 
     public var isDeleted: Bool { kind == .deleted }
@@ -65,7 +68,7 @@ public enum History {
             guard event.kind == now else { continue }
             seen.insert(uid)
             lines.append(HistoryEntry(id: event.uid, taskUID: uid, kind: now, title: event.taskTitle,
-                                      projectPath: event.projectPath, date: event.date))
+                                      projectPath: event.projectPath, date: event.date, dueDate: task.dueDate))
         }
         return lines
     }

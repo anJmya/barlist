@@ -81,6 +81,7 @@ final class TaskListController {
         self.store = store
         history = HistoryController(store: store)
         attach(store)
+        observeDayChanges()
     }
 
     /// Shows another store (the empty-state snapshot), with its own undo stack.
@@ -95,6 +96,7 @@ final class TaskListController {
     }
 
     private func attach(_ store: TaskStore) {
+        today = store.calendar.startOfDay(for: store.now())
         store.onChange = { [weak self] _ in self?.reload() }
         CompletedTasks.shared.onChange = { [weak self] in self?.completedModeChanged() }
         applyCompletedMode()
@@ -555,7 +557,41 @@ final class TaskListController {
 
     var canDeleteSelected: Bool { selection?.isTask == true || selection?.isProject == true }
 
-    // MARK: S-060 Due date
+    // MARK: S-060, S-061 Due date
+
+    /// The day rows count due dates from. A new day (midnight, a wake) moves
+    /// it, so «Сегодня» and the red overdue dates change without a relaunch.
+    private(set) var today = Date.distantPast
+    @ObservationIgnored private var dayObservers: [NSObjectProtocol] = []
+
+    /// How a task's due date reads in its row; nil without one.
+    func dueLabel(_ task: TaskItem) -> DueLabel? {
+        task.dueDate.map { DueLabel(due: $0, today: today, calendar: store.calendar) }
+    }
+
+    /// The due date text a row shows (not while renaming it), for its height.
+    func dueText(_ item: TreeItem) -> String? {
+        guard editing != item, case .task(let uid) = item, let task = tree.task(uid) else { return nil }
+        return dueLabel(task)?.text
+    }
+
+    /// Reads the date again; a new day redraws the rows.
+    func dayMayHaveChanged() {
+        let day = store.calendar.startOfDay(for: store.now())
+        guard day != today else { return }
+        today = day
+        reload()
+    }
+
+    private func observeDayChanges() {
+        let wake = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.dayMayHaveChanged() }
+        }
+        let day = NotificationCenter.default.addObserver(forName: .NSCalendarDayChanged, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.dayMayHaveChanged() }
+        }
+        dayObservers = [wake, day]
+    }
 
     /// The selected task's due date, for «Убрать срок».
     var selectedDueDate: Date? { selectedTask.flatMap { tree.task($0) }?.dueDate }
@@ -739,6 +775,7 @@ final class TaskListController {
         page = .tasks
         history.query = ""
         endSearch(focus: false)
+        today = store.calendar.startOfDay(for: store.now())
         reload()
         focusNewTask()
     }

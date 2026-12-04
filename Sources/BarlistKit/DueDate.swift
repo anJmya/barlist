@@ -151,3 +151,47 @@ public enum DueDateParser {
         return title
     }
 }
+
+/// S-061: how a due date reads in a row, against «today».
+public struct DueLabel: Equatable, Sendable {
+    public enum State: Equatable, Sendable {
+        /// The day has passed: red in the row (not for done tasks).
+        case overdue
+        /// «Сегодня», in the accent color.
+        case today
+        case future
+    }
+
+    public let state: State
+    /// «Сегодня», «20 дек», «20 дек 2027».
+    public let text: String
+    /// The hover help: «Срок: 20 декабря 2026».
+    public let help: String
+    /// What VoiceOver reads: «срок 20 декабря», «просрочено, срок 20 декабря», «срок сегодня».
+    public let accessibility: String
+    /// The same without «просрочено»: for done tasks and History, which never show red.
+    public let spoken: String
+    /// For History's second line: «срок 20 дек», «срок сегодня».
+    public var inSentence: String { state == .today ? "срок сегодня" : "срок \(text)" }
+
+    public init(due: Date, today: Date, calendar: Calendar = DueDateParser.calendar) {
+        let day = calendar.startOfDay(for: due)
+        let now = calendar.startOfDay(for: today)
+        state = day < now ? .overdue : day == now ? .today : .future
+        let parts = calendar.dateComponents([.year, .month, .day], from: day)
+        let (dayNumber, month, year) = (parts.day ?? 1, (parts.month ?? 1) - 1, parts.year ?? 0)
+        let sameYear = year == calendar.component(.year, from: now)
+        let short = "\(dayNumber) \(Self.shortMonths[month])" + (sameYear ? "" : " \(year)")
+        let long = "\(dayNumber) \(Self.fullMonths[month])"
+        text = state == .today ? "Сегодня" : short
+        help = "Срок: \(long) \(year)"
+        let spoken = state == .today ? "срок сегодня" : "срок \(long)" + (sameYear ? "" : " \(year)")
+        self.spoken = spoken
+        accessibility = state == .overdue ? "просрочено, \(spoken)" : spoken
+    }
+
+    /// Short months as Barlist shows them: three letters, no dot («20 дек», «3 мая»).
+    static let shortMonths = ["янв", "фев", "мар", "апр", "мая", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"]
+    /// Genitive, as after a day number («20 декабря»).
+    static let fullMonths = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"]
+}
