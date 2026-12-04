@@ -77,6 +77,9 @@ final class BarlistPanel: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
 
+    /// True while a row of the tree is dragged (S-050). Set by the outline.
+    var isDraggingRow = false
+
     /// Why the panel last closed by itself, for the self-test's failure details.
     private(set) var lastDismissReason = ""
 
@@ -84,6 +87,8 @@ final class BarlistPanel: NSPanel {
         super.resignKey()
         // A sheet on the panel («Очистить Историю?», S-024) takes key status; the panel stays.
         if attachedSheet != nil { return }
+        // A row being dragged (S-050): the panel stays until the drop.
+        if isDraggingRow { return }
         let key = NSApp.keyWindow.map { "\(type(of: $0))" } ?? NSWorkspace.shared.frontmostApplication?.localizedName ?? "-"
         dismiss(reason: "lost key status to \(key)")
     }

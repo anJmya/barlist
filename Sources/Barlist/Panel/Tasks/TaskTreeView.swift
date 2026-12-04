@@ -27,6 +27,7 @@ private struct OutlineRepresentable: NSViewRepresentable {
 
     func makeCoordinator() -> TreeOutlineCoordinator { TreeOutlineCoordinator(controller: controller) }
 
+
     func makeNSView(context: Context) -> NSScrollView {
         let outline = TreeOutlineView()
         let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("tree"))
@@ -57,6 +58,11 @@ private struct OutlineRepresentable: NSViewRepresentable {
         outline.target = coordinator
         outline.doubleAction = #selector(TreeOutlineCoordinator.doubleClicked(_:))
         outline.menuProvider = { [weak coordinator] row in coordinator?.menu(forRow: row) }
+        // S-050: rows drag inside the tree only, as a move.
+        outline.registerForDraggedTypes([TreeOutlineCoordinator.rowType])
+        outline.setDraggingSourceOperationMask(.move, forLocal: true)
+        outline.setDraggingSourceOperationMask([], forLocal: false)
+        outline.draggingDestinationFeedbackStyle = .regular
         coordinator.outline = outline
 
         let scroll = NSScrollView()
@@ -120,8 +126,21 @@ final class TreeRowView: NSTableRowView {
 }
 
 /// A row's SwiftUI content, with the row's context menu on right-click.
+/// Clicks go to the outline, which selects, renames on a double-click and
+/// starts a drag (S-050); only the circle of a task and an open rename
+/// field take the mouse themselves.
 final class TreeCellView: NSHostingView<AnyView> {
     var menuProvider: (() -> NSMenu?)?
+    /// A task's row: the circle at the leading edge takes clicks.
+    var hasCircle = false
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard let hit = super.hitTest(point) else { return nil }
+        if hit !== self { return hit }  // an AppKit view inside, like the rename field
+        let local = convert(point, from: superview)
+        let circle = Space.xs + TaskRow.iconWidth + Space.xs
+        return hasCircle && local.x <= circle ? self : nil
+    }
 
     override func menu(for event: NSEvent) -> NSMenu? {
         menuProvider?() ?? super.menu(for: event)
@@ -162,6 +181,7 @@ final class TreeOutlineCoordinator: NSObject, NSOutlineViewDataSource, NSOutline
 
     func sync() {
         guard let outline else { return }
+        controller.onTruncationChange = { [weak self] item in self?.updateToolTip(item) }
         syncing = true
         defer { syncing = false }
         let tree = controller.tree
@@ -186,6 +206,7 @@ final class TreeOutlineCoordinator: NSObject, NSOutlineViewDataSource, NSOutline
         }
         syncSelection(in: outline)
         outline.sizeLastColumnToFit()
+        for item in controller.truncated { updateToolTip(item) }
     }
 
     /// Row-level changes, so a row being renamed keeps its field and
@@ -275,13 +296,28 @@ final class TreeOutlineCoordinator: NSObject, NSOutlineViewDataSource, NSOutline
     // MARK: Delegate
 
     func outlineView(_ outlineView: NSOutlineView, rowViewForItem item: Any) -> NSTableRowView? {
-        TreeRowView()
+        let row = TreeRowView()
+        if let item = self.item(item) { row.toolTip = toolTip(item) }
+        return row
+    }
+
+    /// The whole title, only for a row whose title is cut.
+    private func toolTip(_ item: TreeItem) -> String? {
+        controller.truncated.contains(item) ? controller.title(of: item) : nil
+    }
+
+    func updateToolTip(_ item: TreeItem) {
+        guard let outline, let node = nodes[item] else { return }
+        let row = outline.row(forItem: node)
+        guard row >= 0 else { return }
+        outline.rowView(atRow: row, makeIfNecessary: false)?.toolTip = toolTip(item)
     }
 
     func outlineView(_ outlineView: NSOutlineView, viewFor tableColumn: NSTableColumn?, item: Any) -> NSView? {
         guard let item = self.item(item) else { return nil }
         let cell = TreeCellView(rootView: AnyView(TreeRowContent(controller: controller, item: item).themed()))
         cell.sizingOptions = []
+        cell.hasCircle = item.isTask
         cell.menuProvider = { [weak self] in
             guard let self, let outline = self.outline else { return nil }
             return self.menu(forRow: outline.row(forItem: self.nodes[item]))
@@ -323,9 +359,125 @@ final class TreeOutlineCoordinator: NSObject, NSOutlineViewDataSource, NSOutline
         }
     }
 
+    /// A task or project opens its title for renaming (S-005, S-015);
+    /// «Входящие», which has no name to change, opens or closes.
     @objc func doubleClicked(_ sender: NSOutlineView) {
-        guard let item = item(sender.item(atRow: sender.clickedRow)), item != .inbox else { return }
-        controller.beginRename(item)
+        guard let item = item(sender.item(atRow: sender.clickedRow)) else { return }
+        if item == .inbox {
+            controller.setExpanded(item, !controller.isExpanded(item))
+        } else {
+            controller.beginRename(item)
+        }
+    }
+
+    // MARK: Drag and drop (S-050)
+
+    static let rowType = NSPasteboard.PasteboardType("com.anton.barlist.row")
+    /// The row being dragged now.
+    private(set) var dragged: TreeItem?
+    /// The closed project the pointer rests on, and when it opens.
+    private var hovered: TreeItem?
+    private var hoverTimer: Timer?
+    /// How long the pointer rests on a closed project before it opens, as in Finder.
+    static let springDelay: TimeInterval = 0.7
+
+    func outlineView(_ outlineView: NSOutlineView, pasteboardWriterForItem item: Any) -> (any NSPasteboardWriting)? {
+        guard let item = self.item(item), controller.editing == nil, controller.canDrag(item) else { return nil }
+        let board = NSPasteboardItem()
+        board.setString(item.description, forType: Self.rowType)
+        return board
+    }
+
+    func outlineView(_ outlineView: NSOutlineView, draggingSession session: NSDraggingSession,
+                     willBeginAt screenPoint: NSPoint, forItems draggedItems: [Any]) {
+        beginDrag(draggedItems.first.flatMap(item))
+    }
+
+    func outlineView(_ outlineView: NSOutlineView, draggingSession session: NSDraggingSession,
+                     endedAt screenPoint: NSPoint, operation: NSDragOperation) {
+        endDrag()
+    }
+
+    /// The panel stays open while a row is dragged.
+    func beginDrag(_ item: TreeItem?) {
+        dragged = item
+        (outline?.window as? BarlistPanel)?.isDraggingRow = item != nil
+        if let item { controller.select(item) }
+    }
+
+    func endDrag() {
+        dragged = nil
+        hover(nil)
+        guard let panel = outline?.window as? BarlistPanel else { return }
+        panel.isDraggingRow = false
+        // Dropped outside the panel: it is still Barlist's, so it keeps the keyboard.
+        if panel.isVisible, !panel.isKeyWindow { panel.makeKey() }
+    }
+
+    func outlineView(_ outlineView: NSOutlineView, validateDrop info: any NSDraggingInfo,
+                     proposedItem item: Any?, proposedChildIndex index: Int) -> NSDragOperation {
+        guard info.draggingSource as? NSOutlineView === outlineView else { return [] }
+        let location = outlineView.convert(info.draggingLocation, from: nil)
+        guard let target = proposal(item: self.item(item), index: index, location: location) else {
+            hover(nil)
+            return []
+        }
+        outlineView.setDropItem(target.row.map(node), dropChildIndex: target.childIndex ?? NSOutlineViewDropOnItemIndex)
+        return .move
+    }
+
+    func outlineView(_ outlineView: NSOutlineView, acceptDrop info: any NSDraggingInfo,
+                     item: Any?, childIndex index: Int) -> Bool {
+        let location = outlineView.convert(info.draggingLocation, from: nil)
+        return performDrop(item: self.item(item), index: index, location: location)
+    }
+
+    /// Where the dragged row would land for what the outline proposes; on a
+    /// task the line goes above or below it, by the pointer's half of the row.
+    /// A closed project the pointer rests on opens after `springDelay`.
+    func proposal(item proposed: TreeItem?, index: Int, location: NSPoint?) -> DropTarget? {
+        guard let dragged, let outline else { return nil }
+        var proposed = proposed, index = index
+        if index < 0, let onTask = proposed, onTask.isTask {
+            let row = outline.row(forItem: nodes[onTask])
+            let parent = controller.tree.parent(of: onTask)
+            guard row >= 0, let parent, let offset = controller.tree.children(of: parent).firstIndex(of: onTask) else { return nil }
+            let below = location.map { $0.y > outline.rect(ofRow: row).midY } ?? true
+            proposed = parent
+            index = offset + (below ? 1 : 0)
+        }
+        let target = controller.dropTarget(for: dragged, proposed: proposed, childIndex: index)
+        hover(target?.childIndex == nil ? target?.row : nil)
+        return target
+    }
+
+    @discardableResult
+    func performDrop(item proposed: TreeItem?, index: Int, location: NSPoint?) -> Bool {
+        guard let dragged, let target = proposal(item: proposed, index: index, location: location) else { return false }
+        hover(nil)
+        return controller.drop(dragged, at: target)
+    }
+
+    private func hover(_ item: TreeItem?) {
+        guard item != hovered else { return }
+        hovered = item
+        hoverTimer?.invalidate()
+        hoverTimer = nil
+        guard let item, item.isContainer, !controller.isExpanded(item) else { return }
+        let timer = Timer(timeInterval: Self.springDelay, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.hovered == item, self.dragged != nil else { return }
+                self.controller.expandForDrop(item)
+            }
+        }
+        // Common modes: the drag runs its own event loop.
+        RunLoop.main.add(timer, forMode: .common)
+        hoverTimer = timer
+    }
+
+    /// A project stays open under the pointer during a drag.
+    func outlineView(_ outlineView: NSOutlineView, shouldCollapseItem item: Any) -> Bool {
+        dragged == nil || syncing
     }
 
     // MARK: Context menu (S-012)

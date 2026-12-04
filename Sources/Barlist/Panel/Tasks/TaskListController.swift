@@ -532,14 +532,51 @@ final class TaskListController {
         !isFiltering && !selectionIsDone && (selection.map { store.canMove($0, direction) } ?? false)
     }
 
+    // MARK: S-050 Drag and drop
+
+    /// A row the mouse can pick up: a project or an open task, not during a search.
+    func canDrag(_ item: TreeItem) -> Bool { !isFiltering && tree.canDrag(item) }
+
+    /// Where a dragged row would land; nil when it cannot go there.
+    func dropTarget(for item: TreeItem, proposed: TreeItem?, childIndex: Int) -> DropTarget? {
+        guard canDrag(item) else { return nil }
+        return tree.dropTarget(for: item, proposed: proposed, childIndex: childIndex)
+    }
+
+    /// The drop: the same move as ⌘] and ⌘↑, one undo step «Отменить перемещение».
+    /// The row stays selected and on screen.
+    @discardableResult
+    func drop(_ item: TreeItem, at target: DropTarget) -> Bool {
+        finishRename()
+        guard store.move(item, into: target.parent, at: target.position) else { return false }
+        if item.isTask, target.parent == nil, !inboxExpanded {
+            inboxExpanded = true
+            reload()
+        }
+        selection = item
+        announce("Перемещено")
+        return true
+    }
+
+    /// Projects opened by hovering during a drag, and «Входящие».
+    func expandForDrop(_ item: TreeItem) {
+        guard item.isContainer, !isExpanded(item) else { return }
+        setExpanded(item, true)
+    }
+
     // MARK: Tooltips
 
     /// Rows whose title is cut, so their tooltip shows the whole title. Kept
     /// for the self-test; the rows draw the tooltip themselves.
     @ObservationIgnored private(set) var truncated: Set<TreeItem> = []
 
+    /// The outline puts the tooltip on the row (S-050: clicks pass the cells).
+    @ObservationIgnored var onTruncationChange: ((TreeItem) -> Void)?
+
     func setTruncated(_ item: TreeItem, _ isTruncated: Bool) {
+        guard truncated.contains(item) != isTruncated else { return }
         if isTruncated { truncated.insert(item) } else { truncated.remove(item) }
+        onTruncationChange?(item)
     }
 
     // MARK: S-014 Expand and collapse

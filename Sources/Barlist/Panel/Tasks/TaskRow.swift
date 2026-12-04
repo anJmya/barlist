@@ -32,7 +32,7 @@ struct TaskRow: View {
                                onCommand: onRenameCommand, onEndEditing: onRenameEnd, onAppear: onRenameAppear,
                                focusRequest: renameRequest)
                 } else {
-                    RowTitle(title: title, onTruncation: onTruncation)
+                    RowTitle(title: title, showsHelp: false, onTruncation: onTruncation)
                         .strikethrough(isDone)
                         .foregroundStyle(titleStyle)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -58,9 +58,11 @@ struct TaskRow: View {
 }
 
 /// A row's title on one line, cut in the middle when long. When it is cut,
-/// hovering shows the whole title (and only then, as in Finder).
+/// hovering shows the whole title (and only then, as in Finder). In the
+/// tree the row view shows it (`showsHelp` false): clicks pass the cells.
 struct RowTitle: View {
     let title: String
+    var showsHelp = true
     var onTruncation: (Bool) -> Void = { _ in }
     @State private var shownWidth: CGFloat = 0
     @State private var fullWidth: CGFloat = 0
@@ -80,7 +82,7 @@ struct RowTitle: View {
                     .hidden()
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { fullWidth = $0 }
             }
-            .help(isTruncated ? title : "")
+            .help(showsHelp && isTruncated ? title : "")
             .onChange(of: isTruncated, initial: true) { onTruncation(isTruncated) }
     }
 }

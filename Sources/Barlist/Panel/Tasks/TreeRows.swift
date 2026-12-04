@@ -44,7 +44,7 @@ struct TreeRowContent: View {
             .padding(.trailing, Space.lg)
             .frame(maxHeight: .infinity, alignment: .top)
             .contentShape(Rectangle())
-            .onTapGesture(count: 2) { doubleClicked() }
+            // Clicks on the row reach the outline (TreeCellView); this one is the circle's.
             .simultaneousGesture(TapGesture().onEnded { controller.select(item) })
     }
 
@@ -93,15 +93,6 @@ struct TreeRowContent: View {
         }
         return true
     }
-
-    /// A task or project opens its title for renaming (S-005, S-015);
-    /// «Входящие», which has no name to change, opens or closes.
-    private func doubleClicked() {
-        switch item {
-        case .inbox: controller.setExpanded(item, !controller.isExpanded(item))
-        default: controller.beginRename(item)
-        }
-    }
 }
 
 /// «Входящие» or a project: an icon, the name (cut in the middle when long)
@@ -132,7 +123,7 @@ struct ContainerRow: View {
                                onCommand: onRenameCommand, onEndEditing: onRenameEnd, onAppear: onRenameAppear,
                                focusRequest: renameRequest)
                 } else {
-                    RowTitle(title: title, onTruncation: onTruncation)
+                    RowTitle(title: title, showsHelp: false, onTruncation: onTruncation)
                         .fontWeight(isInbox ? .semibold : .regular)
                         .foregroundStyle(isSelected ? AnyShapeStyle(Palette.onAccent) : AnyShapeStyle(.primary))
                         .frame(maxWidth: .infinity, alignment: .leading)

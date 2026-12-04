@@ -42,6 +42,7 @@ enum SelfTest {
             await taskSearchChecks(delegate)
             await shortcutListChecks(delegate)
             await completedModeChecks(delegate)  // SelfTestCompleted.swift
+            await dragChecks(delegate)  // SelfTestDrag.swift
             CompletedTasks.shared.mode = completedMode
             print(failures == 0 ? "SELFTEST PASS \(count) checks" : "SELFTEST FAIL \(failures) of \(count) checks")
             quitWithCommandQ(delegate, code: failures == 0 ? 0 : 1)
@@ -808,10 +809,15 @@ enum SelfTest {
         if let deep { tasks.select(task: deep.uid) }
         await synced()
         try? await Task.sleep(for: .seconds(0.5))
+        func rowTip(_ task: TaskItem?) -> String? {
+            guard let outline, let task, let row = outlineRows().firstIndex(of: .task(task.uid)) else { return nil }
+            return outline.rowView(atRow: row, makeIfNecessary: false)?.toolTip
+        }
         check("Tooltips: a title cut at level 5 shows the whole title on hover; a short one has none",
               panel.allowsToolTipsWhenApplicationIsInactive && deep.map { tasks.truncated.contains(.task($0.uid)) } == true
-              && short.map { !tasks.truncated.contains(.task($0.uid)) } == true,
-              "truncated \(tasks.truncated)")
+              && short.map { !tasks.truncated.contains(.task($0.uid)) } == true
+              && rowTip(deep) == long && rowTip(short) == nil,
+              "truncated \(tasks.truncated), tip \(rowTip(deep) ?? "nil")")
         controller.close()
     }
 
