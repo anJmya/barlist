@@ -97,7 +97,13 @@ final class BarlistPanel: NSPanel {
         // takes it back, so the next step still finds it open.
         if Self.holdsForSelfTest, NSWorkspace.shared.frontmostApplication != NSRunningApplication.current {
             DispatchQueue.main.async { [weak self] in
-                guard let self, self.isVisible, !self.isKeyWindow, NSApp.keyWindow == nil else { return }
+                guard let self, self.isVisible, !self.isKeyWindow else { return }
+                // Barlist's own window took key (Settings, S-040) while macOS was still
+                // activating Barlist: close as without the self-test.
+                if let key = NSApp.keyWindow, key !== self {
+                    self.dismiss(reason: "lost key status to \(type(of: key))")
+                    return
+                }
                 print("NOTE panel lost key status to \(NSWorkspace.shared.frontmostApplication?.localizedName ?? "-"); kept open and made key again")
                 self.makeKey()
             }
