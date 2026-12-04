@@ -46,6 +46,7 @@ enum ShortcutList {
                 Row(action: "Переместить в проект выше", keys: "⌘]"),
                 Row(action: "Вынести из проекта", keys: "⌘["),
                 Row(action: "Убрать срок", keys: "⇧⌘D"),
+                Row(action: "Скопировать номер", keys: "⇧⌘C", note: "Когда в задаче есть номер телефона"),
                 Row(action: "Убрать выполненные", keys: "⌘K", note: "Когда выполненные не уходят из списка"),
                 Row(action: "Вернуться в поле «Новая задача»", keys: "Tab"),
                 Row(action: "Закончить поиск", keys: "Esc"),

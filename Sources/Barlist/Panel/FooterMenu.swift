@@ -31,6 +31,8 @@ enum FooterMenu {
         menu.addItem(moveToItem(for: controller.selection, controller: controller))
         // S-060: the selected task's due date.
         menu.addItem(clearDueItem(enabled: controller.selectedDueDate != nil) { controller.clearDueDate() })
+        // S-062: only when the selected task has a phone number.
+        if let copy = copyPhoneItem(controller.selectedPhones, controller: controller) { menu.addItem(copy) }
         menu.addItem(.separator())
         menu.addItem(item(undo.undoMenuItemTitle, key: "z", enabled: undo.canUndo) { controller.undo() })
         menu.addItem(item(undo.redoMenuItemTitle, key: "z", modifiers: [.command, .shift], enabled: undo.canRedo) { controller.redo() })
@@ -141,6 +143,27 @@ enum FooterMenu {
     static func clearDueItem(enabled: Bool = true, action: @escaping () -> Void) -> NSMenuItem {
         item("Убрать срок", key: "d", modifiers: [.command, .shift], enabled: enabled, action: action)
     }
+
+    /// «Скопировать номер» (⇧⌘C, S-062): one number copies at once; several
+    /// open a submenu with each, the first with ⇧⌘C. Nil with no number.
+    static func copyPhoneItem(_ phones: [PhoneNumbers.Match], controller: TaskListController) -> NSMenuItem? {
+        guard let first = phones.first else { return nil }
+        if phones.count == 1 {
+            return item(copyPhoneTitle, key: "c", modifiers: [.command, .shift]) { controller.copyPhone(first.text) }
+        }
+        let entry = NSMenuItem(title: copyPhoneTitle, action: nil, keyEquivalent: "")
+        let submenu = NSMenu(title: copyPhoneTitle)
+        submenu.autoenablesItems = false
+        for (index, phone) in phones.enumerated() {
+            submenu.addItem(item(phone.text, key: index == 0 ? "c" : "", modifiers: index == 0 ? [.command, .shift] : []) {
+                controller.copyPhone(phone.text)
+            })
+        }
+        entry.submenu = submenu
+        return entry
+    }
+
+    static let copyPhoneTitle = "Скопировать номер"
 
     /// «Удалить», shown with ⌘⌫.
     static func deleteItem(enabled: Bool = true, action: @escaping () -> Void) -> NSMenuItem {

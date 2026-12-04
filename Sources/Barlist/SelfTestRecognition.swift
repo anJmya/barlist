@@ -162,4 +162,125 @@ extension SelfTest {
         store.delete(long.uid)
         controller.close()
     }
+
+    // MARK: S-062
+
+    static func phoneChecks(_ delegate: AppDelegate) async {
+        let controller = delegate.panel!
+        let panel = controller.panel!
+        let tasks = delegate.tasks
+        let store = tasks.store
+        await openPanel(delegate)
+        guard let outline = panel.contentView.flatMap({ Snapshot.findOutline(in: $0) }) else {
+            check("S-062 setup: the outline", false)
+            return
+        }
+        // A scratch pasteboard: the person's clipboard stays as it was.
+        let board = NSPasteboard(name: NSPasteboard.Name("com.anton.barlist.selftest"))
+        board.clearContents()
+        tasks.pasteboard = board
+        defer {
+            tasks.pasteboard = .general
+            board.releaseGlobally()
+        }
+        func rows() -> [TreeItem] { (0..<outline.numberOfRows).compactMap { (outline.item(atRow: $0) as? TreeNode)?.item } }
+        func synced() async { await waitUntil { rows() == tasks.visible } }
+        func rowMenu(_ item: TreeItem) -> NSMenu? {
+            guard let row = rows().firstIndex(of: item) else { return nil }
+            return outline.menuProvider?(row)
+        }
+        func run(_ item: NSMenuItem?) {
+            if let item, let action = item.action { NSApp.sendAction(action, to: item.target, from: item) }
+        }
+        func label(_ item: TreeItem) -> TitleLabelField? {
+            guard let row = rows().firstIndex(of: item), let cell = outline.view(atColumn: 0, row: row, makeIfNecessary: false) else { return nil }
+            func find(_ view: NSView) -> TitleLabelField? {
+                if let label = view as? TitleLabelField { return label }
+                return view.subviews.lazy.compactMap(find).first
+            }
+            return find(cell)
+        }
+        /// A real click: the view the window finds under the point gets it.
+        func click(at point: NSPoint) -> NSView? {
+            func event(_ type: NSEvent.EventType) -> NSEvent? {
+                NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                   windowNumber: panel.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+            }
+            guard let down = event(.leftMouseDown), let up = event(.leftMouseUp),
+                  let hit = panel.contentView?.superview?.hitTest(point) else { return nil }
+            NSApp.postEvent(up, atStart: false)
+            hit.mouseDown(with: down)
+            return hit
+        }
+
+        tasks.focusNewTask()
+        tasks.setExpanded(.inbox, true)
+        guard let task = store.add("Курьер 8 (926) 426-55-55"), let two = store.add("Позвонить +79264265555 или +7 916 123 45 67"),
+              let none = store.add("Купить хлеб") else {
+            check("S-062 setup: tasks with and without numbers", false)
+            return
+        }
+        let item = TreeItem.task(task.uid)
+        await synced()
+        tasks.select(.inbox)
+        await waitUntil { label(item)?.phones.isEmpty == false }
+        guard let field = label(item), let phone = field.phones.first, let rect = field.rects(of: phone).first else {
+            check("S-062 the number in the title is found and drawn", false, "phones \(label(item)?.phones.map(\.text) ?? [])")
+            return
+        }
+        let color = field.accentRun?.attributedStringValue.attribute(.foregroundColor, at: phone.range.location, effectiveRange: nil) as? NSColor
+        check("S-062 the number is found as typed and drawn in the accent color",
+              phone.text == "8 (926) 426-55-55" && color == NSColor(Palette.accentText), "\(phone.text), color \(color.map { "\($0)" } ?? "nil")")
+
+        let hit = click(at: field.convert(NSPoint(x: rect.midX, y: rect.midY), to: nil))
+        await waitUntil { board.string(forType: .string) != nil }
+        check("S-062 a click on the number copies it as typed; the selection stays and no rename starts; «Номер скопирован»",
+              hit === field && board.string(forType: .string) == "8 (926) 426-55-55" && tasks.selection == .inbox && tasks.editing == nil
+              && tasks.notice == "Номер скопирован",
+              "hit \(hit.map { "\(type(of: $0))" } ?? "nil"), board «\(board.string(forType: .string) ?? "nil")», selection \(tasks.selection.map { "\($0)" } ?? "nil")")
+
+        // The rest of the title still selects the row (S-050).
+        let start = field.convert(NSPoint(x: field.bounds.minX + 8, y: rect.midY), to: nil)
+        let other = click(at: start)
+        await waitUntil { tasks.selection == item }
+        check("S-062 a click on the rest of the title selects the row as before", !(other is TitleLabelField) && tasks.selection == item,
+              "hit \(other.map { "\(type(of: $0))" } ?? "nil")")
+        await waitUntil(timeout: 3) { tasks.notice == nil }
+        check("S-062 «Номер скопирован» goes away by itself", tasks.notice == nil)
+
+        board.clearContents()
+        let copy = rowMenu(item)?.items.first { $0.title == "Скопировать номер" }
+        check("S-062 the row menu has «Скопировать номер» with ⇧⌘C only for a task with a number",
+              copy?.keyEquivalent == "c" && copy?.keyEquivalentModifierMask == [.command, .shift] && !(copy?.hasSubmenu ?? true)
+              && rowMenu(.task(none.uid))?.items.contains { $0.title == "Скопировать номер" } == false)
+        run(copy)
+        check("S-062 «Скопировать номер» copies it", board.string(forType: .string) == "8 (926) 426-55-55")
+
+        let several = rowMenu(.task(two.uid))?.items.first { $0.title == "Скопировать номер" }?.submenu?.items ?? []
+        check("S-062 two numbers: a submenu with each, the first with ⇧⌘C",
+              several.map(\.title) == ["+79264265555", "+7 916 123 45 67"] && several.first?.keyEquivalent == "c")
+        run(several.last)
+        check("S-062 picking the second copies the second", board.string(forType: .string) == "+7 916 123 45 67")
+
+        board.clearContents()
+        tasks.select(item)
+        let footer = FooterMenu.make(for: tasks).items.first { $0.title == "Скопировать номер" }
+        sendKeyEquivalent("c", shift: true, in: panel)
+        await waitUntil { board.string(forType: .string) != nil }
+        tasks.select(.task(none.uid))
+        let footerNone = FooterMenu.make(for: tasks).items.contains { $0.title == "Скопировать номер" }
+        check("S-062 «…» offers «Скопировать номер» only when the selected task has a number; ⇧⌘C copies it",
+              footer != nil && !footerNone && board.string(forType: .string) == "8 (926) 426-55-55",
+              "board «\(board.string(forType: .string) ?? "nil")»")
+
+        tasks.beginRename(item)
+        await waitUntil(timeout: 2) { tasks.renameField != nil }
+        check("S-062 in the rename field the number is plain text, still in the title",
+              tasks.renameField?.stringValue == "Курьер 8 (926) 426-55-55"
+              && (tasks.renameField?.attributedStringValue.attribute(.foregroundColor, at: 10, effectiveRange: nil) as? NSColor) != NSColor(Palette.accentText))
+        tasks.cancelRename()
+
+        for uid in [task.uid, two.uid, none.uid] { store.delete(uid) }
+        controller.close()
+    }
 }

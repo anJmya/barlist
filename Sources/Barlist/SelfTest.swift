@@ -78,6 +78,7 @@ enum SelfTest {
             if runs("S-053") { await longTitleChecks(delegate) }  // SelfTestLongTitle.swift
             if runs("S-007", "S-060") { await dueDateChecks(delegate) }  // SelfTestRecognition.swift
             if runs("S-061") { await dueRowChecks(delegate) }
+            if runs("S-062") { await phoneChecks(delegate) }
             CompletedTasks.shared.mode = completedMode
             let seconds = Int(Date.now.timeIntervalSince(started).rounded())
             print(failures == 0 ? "SELFTEST PASS \(count) checks in \(seconds) s" : "SELFTEST FAIL \(failures) of \(count) checks in \(seconds) s")

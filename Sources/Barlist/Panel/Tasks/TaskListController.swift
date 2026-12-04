@@ -1,6 +1,7 @@
 import AppKit
 import BarlistKit
 import SwiftData
+import SwiftUI
 
 /// Selection, inline editing, the 2-second completion grace, expansion and
 /// the keyboard for the Tasks tree (S-003 to S-014). It only calls
@@ -604,6 +605,37 @@ final class TaskListController {
         announce("Срок убран")
     }
 
+    // MARK: S-062 Copy a phone number
+
+    /// The phone numbers in the selected task's title.
+    var selectedPhones: [PhoneNumbers.Match] {
+        selectedTask.flatMap { tree.task($0) }.map { PhoneNumbers.find(in: $0.title) } ?? []
+    }
+    /// «Номер скопирован» while it shows, under the tree.
+    private(set) var notice: String?
+    @ObservationIgnored private var noticeTask: Task<Void, Never>?
+    /// Where copies go. The self-test and snapshots use their own, so the person's clipboard stays as it was.
+    @ObservationIgnored var pasteboard: NSPasteboard = .general
+
+    /// A click on a number, «Скопировать номер» or ⇧⌘C: the number as typed
+    /// goes to the clipboard. The selection and the title stay as they are.
+    func copyPhone(_ number: String) {
+        pasteboard.clearContents()
+        pasteboard.setString(number, forType: .string)
+        show(notice: "Номер скопирован")
+    }
+
+    private func show(notice text: String) {
+        withAnimation(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? nil : Motion.notice) { notice = text }
+        announce(text)
+        noticeTask?.cancel()
+        noticeTask = Task { [weak self] in
+            try? await Task.sleep(for: Motion.noticeDuration)
+            guard !Task.isCancelled, let self else { return }
+            withAnimation(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? nil : Motion.notice) { self.notice = nil }
+        }
+    }
+
     // MARK: S-017, S-018 Move
 
     /// ⌘↑ ⌘↓ ⌘] ⌘[ on the selected row. The row stays selected and on screen.
@@ -947,13 +979,18 @@ final class TaskListController {
         case (51, [.command, .shift]) where page == .history:     // ⇧⌘⌫, as «Очистить Корзину» in Finder (S-031)
             confirmClearHistory()
             return true
+        case (2, [.command, .shift]) where page == .tasks && selectedDueDate != nil:   // ⇧⌘D, by key position (S-060)
+            clearDueDate()
+            return true
+        case (8, [.command, .shift]) where page == .tasks && !selectedPhones.isEmpty:  // ⇧⌘C, by key position (S-062)
+            if let first = selectedPhones.first { copyPhone(first.text) }
+            return true
         default: break
         }
         switch (key, mods) {
         case ("z", [.command]) where editing == nil: undo()
         case ("z", [.command, .shift]) where editing == nil: redo()
         case ("n", [.command, .shift]) where page == .tasks: newProjectCommand()
-        case ("d", [.command, .shift]) where page == .tasks && selectedDueDate != nil: clearDueDate()
         case ("q", [.command]): quit()
         case (",", [.command]): showSettings()
         default: return false

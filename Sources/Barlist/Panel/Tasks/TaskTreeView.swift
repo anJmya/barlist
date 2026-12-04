@@ -176,8 +176,8 @@ final class TreeRowView: NSTableRowView, NSViewToolTipOwner {
 
 /// A row's SwiftUI content, with the row's context menu on right-click.
 /// Clicks go to the outline, which selects, renames on a double-click and
-/// starts a drag (S-050); only the circle of a task and an open rename
-/// field take the mouse themselves.
+/// starts a drag (S-050); only the circle of a task, a phone number in its
+/// title (S-062) and an open rename field take the mouse themselves.
 final class TreeCellView: NSHostingView<AnyView> {
     var menuProvider: (() -> NSMenu?)?
     /// A task's row: the circle at the leading edge takes clicks.
@@ -185,7 +185,7 @@ final class TreeCellView: NSHostingView<AnyView> {
 
     override func hitTest(_ point: NSPoint) -> NSView? {
         guard let hit = super.hitTest(point) else { return nil }
-        if hit !== self { return hit }  // an AppKit view inside, like the rename field
+        if hit !== self { return hit }  // an AppKit view inside: the rename field, a phone number in the title (S-062)
         let local = convert(point, from: superview)
         let circle = Space.xs + TaskRow.iconWidth + Space.xs
         return hasCircle && local.x <= circle ? self : nil
@@ -613,7 +613,8 @@ final class TreeOutlineCoordinator: NSObject, NSOutlineViewDataSource, NSOutline
 
 /// The context menu of a row (S-012, S-051), every item with its shortcut.
 /// A task: «Переименовать», «Выполнить» (or «Вернуть в работу»),
-/// «Переместить в», «Убрать срок» (with a due date, S-060), «Удалить», then «Новый проект». A project: «Новый
+/// «Переместить в», «Убрать срок» (with a due date, S-060), «Скопировать
+/// номер» (with a phone number, S-062), «Удалить», then «Новый проект». A project: «Новый
 /// подпроект», «Переименовать», «Переместить в», «Удалить». «Входящие» and
 /// the empty space under the rows: «Новый проект». Right-click selects the
 /// row first, so the shortcuts shown (Return, Space, ⇧⌘N, ⌘⌫) are true for it.
@@ -643,6 +644,11 @@ enum TreeMenu {
             // S-060: only for a task with a due date.
             if controller.tree.task(uid)?.dueDate != nil {
                 menu.addItem(FooterMenu.clearDueItem { controller.clearDueDate(uid) })
+            }
+            // S-062: only for a task with a phone number.
+            if let title = controller.tree.task(uid)?.title,
+               let copy = FooterMenu.copyPhoneItem(PhoneNumbers.find(in: title), controller: controller) {
+                menu.addItem(copy)
             }
             menu.addItem(.separator())
             menu.addItem(FooterMenu.deleteItem {

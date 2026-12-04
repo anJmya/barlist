@@ -63,6 +63,7 @@ struct TreeRowContent: View {
                     renameIsEmpty: controller.renameIsEmpty,
                     renameRequest: controller.renameRequest,
                     onToggle: { controller.toggleComplete(uid) },
+                    onPhoneClick: { controller.copyPhone($0) },
                     onRenameCommand: renameCommand,
                     onRenameEnd: { field in controller.renameFieldEnded(field) },
                     onRenameAppear: { field in controller.renameFieldAppeared(field) },

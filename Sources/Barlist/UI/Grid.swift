@@ -25,6 +25,10 @@ enum Radius {
 enum Motion {
     /// A row joins or leaves a list. Off with Reduce Motion (the caller checks).
     static let rowChange = Animation.easeOut(duration: 0.2)
+    /// A short notice like «Номер скопирован» comes and goes.
+    static let notice = Animation.easeOut(duration: 0.2)
+    /// How long such a notice stays.
+    static let noticeDuration: Duration = .seconds(1.5)
 }
 
 extension View {

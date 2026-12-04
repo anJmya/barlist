@@ -101,6 +101,8 @@ enum SeedData {
         let draft = task("Черновик письма о переезде офиса и новых пропусках для всей команды", in: work, at: 2, created: 150)
         draft.deletedAt = ago(100)
         event(.deleted, draft, ago(100))
+        // S-062: a phone number to copy, short enough to show whole.
+        _ = task("Уточнить адрес у курьера 8 (926) 426-55-55", at: 10, created: 32)
         let visa = task("Проверить, нужна ли виза", at: 9, created: 300)
         visa.completedAt = ago(250)
         event(.completed, visa, ago(250))

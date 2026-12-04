@@ -76,6 +76,20 @@ extension PanelContentView {
                     ContentUnavailableView("Ничего не найдено", systemImage: "magnifyingglass",
                                            description: Text("Нет задач по запросу «\(controller.searchQuery.trimmingCharacters(in: .whitespaces))»"))
                         .allowsHitTesting(false)
+                } else if let notice = controller.notice {
+                    // S-062: «Номер скопирован», for a moment, under the rows.
+                    VStack {
+                        Spacer()
+                        Label(notice, systemImage: "checkmark.circle.fill")
+                            .font(.callout)
+                            .padding(.horizontal, Space.md)
+                            .padding(.vertical, Space.xs)
+                            .background(.regularMaterial, in: Capsule())
+                            .padding(.bottom, Space.sm)
+                            .transition(.opacity)
+                    }
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
                 } else if controller.isEmpty {
                     ContentUnavailableView("Задач нет", systemImage: "checkmark.circle",
                                            description: Text("Напишите задачу в поле выше и нажмите Return"))

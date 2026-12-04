@@ -21,6 +21,8 @@ struct TaskRow: View {
     let renameIsEmpty: Bool
     var renameRequest = 0
     var onToggle: () -> Void
+    /// A click on a phone number in the title (S-062).
+    var onPhoneClick: ((String) -> Void)? = nil
     var onRenameCommand: (TitleField.Command, NSTextField) -> Bool = { _, _ in false }
     var onRenameEnd: (NSTextField) -> Void = { _ in }
     var onRenameAppear: (NSTextField) -> Void = { _ in }
@@ -38,7 +40,7 @@ struct TaskRow: View {
                                onTextChange: onRenameChange, focusRequest: renameRequest)
                 } else {
                     TaskTitleLabel(title: title, maxLines: isSelected ? nil : TitleMetrics.collapsedLines,
-                                   isDone: isDone, color: titleColor)
+                                   isDone: isDone, color: titleColor, isSelected: isSelected, onPhoneClick: onPhoneClick)
                     if let due {
                         // S-061: on the first line, at the right; the title wraps beside it.
                         Text(due.text)
@@ -136,8 +138,16 @@ enum TitleMetrics {
     }
 }
 
-/// A wrapping label that never takes the mouse: clicks go to the outline (S-050).
+/// A wrapping label that never takes the mouse: clicks go to the outline
+/// (S-050), except on a phone number, which a click copies (S-062).
 final class TitleLabelField: NSTextField {
+    /// The phone numbers in the title, as the label shows them.
+    var phones: [PhoneNumbers.Match] = [] {
+        didSet { if phones != oldValue { window?.invalidateCursorRects(for: self) } }
+    }
+    /// A click on a phone number: the number as typed.
+    var onPhoneClick: ((String) -> Void)?
+
     convenience init() {
         self.init(frame: .zero)
         isEditable = false
@@ -152,28 +162,147 @@ final class TitleLabelField: NSTextField {
         setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
     }
 
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    /// AppKit turns vibrancy off for a whole text field once one run has a
+    /// non-label color, which draws that title lighter than its neighbors;
+    /// forced on, the accent run turns pale. So the title draws vibrant with
+    /// its numbers clear, and `accentRun`, a twin beside it (not inside:
+    /// vibrancy passes to subviews) with no vibrancy, draws only the
+    /// numbers, in the accent color, on the same layout (TitleLabelView).
+    private var forcesVibrancy = false
+    fileprivate var isAccentRun = false
+    fileprivate(set) weak var accentRun: TitleLabelField?
+
+    override var allowsVibrancy: Bool { isAccentRun ? false : forcesVibrancy || super.allowsVibrancy }
+
+    /// Shows `text`; the runs at `ranges` in `accent` (nil: as they are in `text`).
+    func show(_ text: NSAttributedString, accent: NSColor?, in ranges: [NSRange], maxLines: Int?) {
+        maximumNumberOfLines = maxLines ?? 0
+        guard let accent, !ranges.isEmpty, let run = accentRun else {
+            forcesVibrancy = false
+            accentRun?.isHidden = true
+            if attributedStringValue != text { attributedStringValue = text }
+            return
+        }
+        let base = NSMutableAttributedString(attributedString: text)
+        let top = NSMutableAttributedString(attributedString: text)
+        top.addAttribute(.foregroundColor, value: NSColor.clear, range: NSRange(location: 0, length: top.length))
+        for range in ranges {
+            base.addAttribute(.foregroundColor, value: NSColor.clear, range: range)
+            top.addAttribute(.foregroundColor, value: accent, range: range)
+        }
+        forcesVibrancy = true
+        if attributedStringValue != base { attributedStringValue = base }
+        run.isHidden = false
+        run.maximumNumberOfLines = maximumNumberOfLines
+        if run.attributedStringValue != top { run.attributedStringValue = top }
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard !phones.isEmpty, let superview else { return nil }
+        return phone(at: convert(point, from: superview)) != nil ? self : nil
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        // No selection, no rename: the number goes to the clipboard.
+        if let phone = phone(at: convert(event.locationInWindow, from: nil)) { onPhoneClick?(phone.text) }
+    }
+
+    override func resetCursorRects() {
+        for phone in phones {
+            for rect in rects(of: phone) { addCursorRect(rect, cursor: .pointingHand) }
+        }
+    }
+
+    /// The number under `point` (in this view), if the label shows it there.
+    func phone(at point: NSPoint) -> PhoneNumbers.Match? {
+        phones.first { phone in rects(of: phone).contains { $0.contains(point) } }
+    }
+
+    /// Where a number is drawn: one rect per line it takes, only on the
+    /// lines the label shows. The cell lays text out with a 2 pt line
+    /// fragment padding inside its drawing rect, as here.
+    func rects(of phone: PhoneNumbers.Match) -> [NSRect] {
+        guard let cell, phone.range.upperBound <= attributedStringValue.length else { return [] }
+        let area = cell.drawingRect(forBounds: bounds)
+        let storage = NSTextStorage(attributedString: attributedStringValue)
+        let layout = NSLayoutManager()
+        storage.addLayoutManager(layout)
+        let container = NSTextContainer(size: NSSize(width: area.width, height: .greatestFiniteMagnitude))
+        container.lineFragmentPadding = 2
+        layout.addTextContainer(container)
+        let glyphs = layout.glyphRange(forCharacterRange: phone.range, actualCharacterRange: nil)
+        var rects: [NSRect] = []
+        layout.enumerateEnclosingRects(forGlyphRange: glyphs, withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0),
+                                       in: container) { rect, _ in
+            var shown = rect.offsetBy(dx: area.minX, dy: area.minY)
+            if !self.isFlipped { shown.origin.y = self.bounds.height - shown.maxY }
+            // A line cut off by the 2-line limit is not on screen.
+            if shown.maxY <= self.bounds.maxY + 0.5 && shown.minY >= self.bounds.minY - 0.5 { rects.append(shown) }
+        }
+        // The last shown line ends in "…" when cut: the number may be hidden under it.
+        return rects
+    }
 }
 
 /// A task's title: up to `maxLines` lines (nil: all), "…" at the end of the last.
+/// The title and, beside it in the same frame, its accent run (S-062).
+/// The mouse reaches the title only over a phone number.
+final class TitleLabelView: NSView {
+    let label = TitleLabelField()
+    private let accentRun = TitleLabelField()
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        accentRun.isAccentRun = true
+        accentRun.isHidden = true
+        label.accentRun = accentRun
+        for field in [label, accentRun] {
+            field.frame = bounds
+            field.autoresizingMask = [.width, .height]
+            addSubview(field)
+        }
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    /// The field's own insets, so SwiftUI places the text where it placed the field alone.
+    override var alignmentRectInsets: NSEdgeInsets { label.alignmentRectInsets }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard let superview else { return nil }
+        return label.hitTest(convert(point, from: superview))
+    }
+}
+
+/// Phone numbers in it are in the accent color (underlined on the
+/// selection, where all text is white) and copy on a click (S-062).
 struct TaskTitleLabel: NSViewRepresentable {
     let title: String
     let maxLines: Int?
     let isDone: Bool
     let color: NSColor
+    var isSelected = false
+    var onPhoneClick: ((String) -> Void)? = nil
 
-    func makeNSView(context: Context) -> TitleLabelField { TitleLabelField() }
+    func makeNSView(context: Context) -> TitleLabelView { TitleLabelView() }
 
-    func updateNSView(_ label: TitleLabelField, context: Context) {
+    func updateNSView(_ view: TitleLabelView, context: Context) {
+        let label = view.label
         var attributes: [NSAttributedString.Key: Any] = [.font: TitleMetrics.font, .foregroundColor: color,
                                                          .paragraphStyle: TitleMetrics.paragraph]
         if isDone { attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
-        let text = NSAttributedString(string: title, attributes: attributes)
-        if label.attributedStringValue != text { label.attributedStringValue = text }
-        label.maximumNumberOfLines = maxLines ?? 0
+        let text = NSMutableAttributedString(string: title, attributes: attributes)
+        let phones = PhoneNumbers.find(in: title)
+        if isSelected {
+            for phone in phones { text.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: phone.range) }
+        }
+        label.show(text, accent: isSelected ? nil : NSColor(Palette.accentText), in: phones.map(\.range), maxLines: maxLines)
+        label.phones = phones
+        label.onPhoneClick = onPhoneClick
+        label.window?.invalidateCursorRects(for: label)
     }
 
-    func sizeThatFits(_ proposal: ProposedViewSize, nsView: TitleLabelField, context: Context) -> CGSize? {
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: TitleLabelView, context: Context) -> CGSize? {
         let width = proposal.width ?? TitleMetrics.textHeight(title, width: .greatestFiniteMagnitude, maxLines: 1)
         return CGSize(width: width, height: TitleMetrics.textHeight(title, width: width, maxLines: maxLines))
     }

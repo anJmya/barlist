@@ -129,6 +129,12 @@ enum Snapshot {
         case "panel-tasks-due":
             // S-060 to S-062: due dates past, today, this year and next; the 20 December call with its phone.
             if let next = tasks.rows.first(where: { $0.title == "Записаться к стоматологу" }) { tasks.select(task: next.uid) }
+            // S-062: a number was just clicked; the copy goes to a scratch pasteboard, not the clipboard.
+            let scratch = NSPasteboard(name: NSPasteboard.Name("com.anton.barlist.snapshot"))
+            tasks.pasteboard = scratch
+            tasks.copyPhone("8 (926) 426-55-55")
+            tasks.pasteboard = .general
+            scratch.releaseGlobally()
         case "panel-menu":
             tasks.select(work)
         case "panel-menu-task":

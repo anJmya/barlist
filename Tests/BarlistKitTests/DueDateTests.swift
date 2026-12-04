@@ -297,3 +297,32 @@ struct DueDateHistoryTests {
         #expect(lines.first { $0.taskUID == due.uid }?.title == "Позвонить")
     }
 }
+
+@Suite("S-062 Phone numbers in a title")
+struct PhoneNumberTests {
+    @Test("Common Russian forms are found as typed", arguments: [
+        ("Позвонить +79264265555", "+79264265555"),
+        ("Позвонить 8 (926) 426-55-55 завтра", "8 (926) 426-55-55"),
+        ("Позвонить +7 926 426 55 55", "+7 926 426 55 55"),
+    ])
+    func found(text: String, number: String) {
+        let matches = PhoneNumbers.find(in: text)
+        #expect(matches.map(\.text) == [number])
+        #expect(matches.first.map { (text as NSString).substring(with: $0.range) } == number)
+    }
+
+    @Test("Dates, counts and codes are not phone numbers", arguments: [
+        "Встреча 20.12.2026", "Купить 3 шт", "Сдать 20.12", "Код 123456", "Счёт 2026", "IP 10.12.1.1", "Позвонить завтра",
+    ])
+    func notPhones(text: String) {
+        #expect(PhoneNumbers.find(in: text).isEmpty, "\(text)")
+    }
+
+    @Test("Several numbers, left to right; ranges in UTF-16 after Cyrillic text")
+    func several() {
+        let text = "Созвониться с директором Симплекс - Дмитрием Владимировичем. +79264265555 или 8 916 123-45-67"
+        let matches = PhoneNumbers.find(in: text)
+        #expect(matches.map(\.text) == ["+79264265555", "8 916 123-45-67"])
+        #expect(matches.map { (text as NSString).substring(with: $0.range) } == matches.map(\.text))
+    }
+}
