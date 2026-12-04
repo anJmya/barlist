@@ -38,7 +38,7 @@ enum ShortcutList {
                 Row(action: "Начать новую задачу в выделенном проекте", keys: "печатать"),
                 Row(action: "Открыть или закрыть проект", keys: "→ ←"),
                 Row(action: "Открыть или закрыть проект вместе с подпроектами", keys: "⌥→ ⌥←"),
-                Row(action: "Выполнить или вернуть в работу", keys: "Space"),
+                Row(action: "Выполнить или вернуть в работу", keys: "Пробел"),
                 Row(action: "Переименовать", keys: "Return"),
                 Row(action: "Удалить", keys: "⌘⌫"),
                 Row(action: "Новый проект", keys: "⇧⌘N"),

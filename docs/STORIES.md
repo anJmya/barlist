@@ -1,7 +1,7 @@
 # Barlist stories
 
 Источник: [BRIEF.md](BRIEF.md), [research/menubar-todo.md](research/menubar-todo.md). Приложения-образца нет. Колонка `Screens:` называет страницы snapshot-режима:
-`panel-tasks`, `panel-tasks-empty`, `panel-tasks-deep` (дерево 5 уровней), `panel-tasks-search` (поиск в задачах), `panel-edit`, `panel-edit-project` (новый подпроект с полем названия), `panel-footer-menu` (меню «…» открыто), `panel-shortcuts` (список сочетаний клавиш), `panel-icon-hidden` (панель открыта хоткеем, пока macOS прячет иконку), `panel-history`, `panel-history-search`, `panel-history-clear` (диалог «Очистить Историю?»), `panel-menu` (контекстное меню), `settings`, `settings-done-never`, `panel-tasks-done`.
+`panel-tasks`, `panel-tasks-empty`, `panel-tasks-deep` (дерево 5 уровней), `panel-tasks-search` (поиск в задачах), `panel-edit`, `panel-edit-project` (новый подпроект с полем названия), `panel-footer-menu` (меню «…» открыто), `panel-shortcuts` (список сочетаний клавиш), `panel-icon-hidden` (панель открыта хоткеем, пока macOS прячет иконку), `panel-history`, `panel-history-search`, `panel-history-clear` (диалог «Очистить Историю?»), `panel-menu` (контекстное меню проекта), `panel-menu-task` (контекстное меню задачи), `settings`, `settings-done-never`, `panel-tasks-done`.
 
 Метки проверки: `[snap]` снимок, `[unit]` юнит-тест, `[self]` self-test, `[manual]` человек должен попробовать сам.
 
@@ -22,7 +22,7 @@ UX:
 - Flow: клик по иконке в меню-баре -> панель под иконкой, фокус в поле «Новая задача» -> Esc, клик снаружи или повторный клик закрывают; ничего не теряется
 - Surface: панель NSPanel из меню-бара (инструмент, к которому возвращаются и смотрят на результат); меню из иконки не подходит, потому что дерево слишком сложно для меню (HIG)
 - States: первый запуск открывает «Входящие» с пустым состоянием из S-003; если данные не загрузились, внутри панели показан текст «Не удалось загрузить задачи. Перезапустите Barlist.» и кнопка «Завершить Barlist»
-- Words: подсказка иконки «Открыть Barlist (⌃⌥Space)»
+- Words: подсказка иконки «Открыть Barlist (⌃⌥Пробел)»
 - Access: VoiceOver называет иконку «Barlist»; Esc закрывает; при Reduce Motion панель появляется без анимации сдвига
 Status: in progress (manual and sleep/wake lines unverified; the tooltip names the shortcut since S-030; the load-error state is built but not exercised by a test; since the S-030 hidden-icon fix the panel is clamped to the screen)
 
@@ -65,7 +65,7 @@ UX:
 - Flow: клик по кружку или Space на выделенной задаче -> кружок заполнен, название зачёркнуто -> через 2 с строка уходит -> до этого повторный клик или Space возвращает в работу; после ухода ⌘Z
 - Surface: inline, кружок в строке (одно значение на экране)
 - States: выполнена: заполненный кружок с галочкой и зачёркнутое название (не только цвет); последняя задача ушла: пустое состояние из S-003
-- Words: подсказка кружка «Выполнить задачу (Space)»; пункт меню «Отменить выполнение»
+- Words: подсказка кружка «Выполнить задачу (Пробел)»; пункт меню «Отменить выполнение»
 - Access: кружок — кнопка с меткой «Выполнить» и значением «выполнена»/«не выполнена»; при Reduce Motion строка исчезает через затухание
 Status: done (unverified by hand: a real mouse click on the circle, VoiceOver, Reduce Motion)
 
@@ -315,7 +315,7 @@ UX:
 - Flow: в любом приложении ⌃⌥Space -> панель под иконкой в меню-баре, курсор в поле «Новая задача», прежнее приложение остаётся активным -> ввести название, Return -> ⌃⌥Space ещё раз, Esc или клик снаружи закрывают панель, клавиатура снова у прежнего приложения
 - Surface: та же панель NSPanel, что открывается кликом по иконке (S-001); своего интерфейса у хоткея нет
 - States: панель открыта: хоткей закрывает её; иконка скрыта macOS: панель у правого края под строкой меню, над подвалом строка «Значок Barlist скрыт.» с кнопкой «Настройки строки меню…» и ✕ «Скрыть подсказку» (до выхода из Barlist), пропадает, когда иконка снова видна; полноэкранное приложение: панель появляется поверх него; сочетание не задано (стёрто в Настройках): хоткея нет, подсказка иконки просто «Открыть Barlist»
-- Words: подсказка иконки «Открыть Barlist (⌃⌥Space)», в скобках всегда текущее сочетание
+- Words: подсказка иконки «Открыть Barlist (⌃⌥Пробел)», в скобках всегда текущее сочетание
 - Access: разрешений не нужно (Carbon hot key через KeyboardShortcuts); VoiceOver после открытия читает «Новая задача, текстовое поле»
 Screens: panel-icon-hidden
 Status: done (hidden-icon fix: macOS 26 keeps a hidden status item's window, but moves it below the screen (y -38) or to y 0 with no height and drops `.visible` from its occlusion state, so the panel hung from it landed off screen; Barlist now checks the icon's frame is in the menu bar strip of a screen and its window is visible (or the menu bar itself is hidden), else opens at the fallback place; the self-test hides the real item with `isVisible = false`. Unverified by hand: the icon turned off in Системные настройки > Строка меню. Before: all S-030 self-test steps pass in the release build, with a real ⌃⌥Space posted as key events (they fall back to the shortcut's handler when macOS does not let Barlist post events); the full-screen line is checked through the panel's collection behavior. Unverified by hand: a press inside a full-screen app)
@@ -468,12 +468,16 @@ Status: done (`TaskTree.dropTarget` переводит предложение NS
 
 ### S-051 Контекстное меню строки
 As the user, I right-click a task or project and pick Rename, Complete, New Subproject, Move to…, or Delete.
-Screens: panel-menu
+Screens: panel-menu, panel-menu-task
 Depends: S-012, S-016
 Acceptance:
-- [snap] Пункты меню показывают свои сочетания клавиш.
-- [self] «Переместить в…» открывает подменю с деревом проектов.
-Status: todo
+- [x] [snap] Пункты меню показывают свои сочетания клавиш. (panel-menu, panel-menu-task)
+- [x] [self] «Переместить в» открывает подменю с деревом проектов.
+UX:
+- Flow: правый клик по задаче -> «Переименовать» (Return), «Выполнить» (Пробел; на выполненной «Вернуть в работу»), «Переместить в» ›, «Удалить» (⌘⌫), «Новый проект» (⇧⌘N). По проекту -> «Новый подпроект» (⇧⌘N), «Переименовать», «Переместить в» ›, «Удалить». В подменю «Входящие» (для задачи) или «Верхний уровень» (для проекта), затем все проекты деревом с отступами; выбор кладёт строку вниз выбранного места, раскрывает его и выделяет строку; ⌘Z «Отменить перемещение».
+- States: текущее место отмечено галочкой и недоступно; проект не выбирается в себя и своих потомков; «Переместить в» недоступно для выполненной задачи, для «Входящих» и во время поиска; длинное название проекта в подменю обрезается посередине (полное в подсказке). То же подменю есть в меню «…» для выделенной строки.
+- Words: «Переместить в» без многоточия (это подменю); «Верхний уровень».
+Status: done (also unified the spelling of Space: the global shortcut in «Сочетания клавиш» and the icon's tooltip now read «⌃⌥Пробел», as the recorder in Settings and the menus write it, and the list and the circle's tooltip say «Пробел». Snapshots show the menus closed; the submenu was looked at once with the pointer moved over it (not kept: it would move the person's pointer). Unverified by hand: a real right-click and choosing in the submenu with the mouse)
 
 ### S-052 Иконка приложения
 As the user, I see a proper Barlist icon in Settings, Finder and Login Items.

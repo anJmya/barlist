@@ -43,6 +43,7 @@ enum SelfTest {
             await shortcutListChecks(delegate)
             await completedModeChecks(delegate)  // SelfTestCompleted.swift
             await dragChecks(delegate)  // SelfTestDrag.swift
+            await rowMenuChecks(delegate)  // SelfTestRowMenu.swift
             CompletedTasks.shared.mode = completedMode
             print(failures == 0 ? "SELFTEST PASS \(count) checks" : "SELFTEST FAIL \(failures) of \(count) checks")
             quitWithCommandQ(delegate, code: failures == 0 ? 0 : 1)
@@ -323,16 +324,16 @@ enum SelfTest {
         // S-008
         let menu = FooterMenu.make(for: tasks)
         let items = menu.items.filter { !$0.isSeparatorItem }
-        let rowItems = ["Переименовать", "Удалить"] + FooterMenu.moves.map(\.0)
+        let rowItems = ["Переименовать", "Удалить"] + FooterMenu.moves.map(\.0) + ["Переместить в"]
         check("S-008 the menu has Новый проект, Найти…, the row's actions, Отменить, Повторить, Сочетания клавиш, Настройки…, Завершить Barlist",
               items.map(\.title) == ["Новый проект", "Найти…"] + rowItems + [tasks.undoManager.undoMenuItemTitle, tasks.undoManager.redoMenuItemTitle, "Сочетания клавиш", "Настройки…", "Завершить Barlist"]
-              && items[8].title.hasPrefix("Отменить") && items[9].title.hasPrefix("Повторить"), "\(items.map(\.title))")
+              && items[9].title.hasPrefix("Отменить") && items[10].title.hasPrefix("Повторить"), "\(items.map(\.title))")
         check("S-008 the menu shows ⇧⌘N, ⌘F, Return, ⌘⌫, ⌘↑, ⌘↓, ⌘], ⌘[, ⌘Z, ⇧⌘Z, ⌘/, ⌘, and ⌘Q",
-              items.map(\.keyEquivalent) == ["n", "f", "\r", "\u{8}"] + FooterMenu.moves.map(\.1) + ["z", "z", "/", ",", "q"]
+              items.map(\.keyEquivalent) == ["n", "f", "\r", "\u{8}"] + FooterMenu.moves.map(\.1) + ["", "z", "z", "/", ",", "q"]
               && items.map(\.keyEquivalentModifierMask) == [[.command, .shift], [.command], [], [.command], [.command], [.command], [.command], [.command],
-                                                            [.command], [.command, .shift], [.command], [.command], [.command]])
+                                                            [.command], [.command], [.command, .shift], [.command], [.command], [.command]])
         check("S-008 Повторить is enabled exactly when there is something to redo",
-              items[8].isEnabled == tasks.undoManager.canUndo && items[9].isEnabled == tasks.undoManager.canRedo && items[9].isEnabled)
+              items[9].isEnabled == tasks.undoManager.canUndo && items[10].isEnabled == tasks.undoManager.canRedo && items[10].isEnabled)
         let menuButton = panel.contentView.flatMap { find(FooterMenuButton.MenuButton.self, in: $0) }
         check("S-008 the footer button is «Ещё действия», a menu button", menuButton?.accessibilityLabel() == "Ещё действия"
               && menuButton?.toolTip == "Ещё действия" && menuButton?.accessibilityRole() == .menuButton)
@@ -464,7 +465,7 @@ enum SelfTest {
         }
         let siteMenu = rowMenu(site)
         check("S-012 right-click on a project selects it and offers «Новый подпроект» (⇧⌘N)",
-              siteMenu?.items.filter { !$0.isSeparatorItem }.map(\.title) == ["Новый подпроект", "Переименовать", "Удалить"] && tasks.selection == site
+              siteMenu?.items.filter { !$0.isSeparatorItem }.map(\.title) == ["Новый подпроект", "Переименовать", "Переместить в", "Удалить"] && tasks.selection == site
               && siteMenu?.items.first?.keyEquivalentModifierMask == [.command, .shift])
         if let menuItem = siteMenu?.items.first, let action = menuItem.action { NSApp.sendAction(action, to: menuItem.target, from: menuItem) }
         await waitForRenameField()
@@ -642,8 +643,8 @@ enum SelfTest {
         let projectMenu = rowMenu(work)
         let rename = projectMenu?.items.first { $0.title == "Переименовать" }
         let delete = projectMenu?.items.first { $0.title == "Удалить" }
-        check("S-015 S-016 a project's row menu: Новый подпроект, Переименовать (Return), Удалить (⌘⌫)",
-              projectMenu?.items.filter { !$0.isSeparatorItem }.map(\.title) == ["Новый подпроект", "Переименовать", "Удалить"]
+        check("S-015 S-016 a project's row menu: Новый подпроект, Переименовать (Return), Переместить в, Удалить (⌘⌫)",
+              projectMenu?.items.filter { !$0.isSeparatorItem }.map(\.title) == ["Новый подпроект", "Переименовать", "Переместить в", "Удалить"]
               && rename?.keyEquivalent == "\r" && rename?.keyEquivalentModifierMask == []
               && delete?.keyEquivalent == "\u{8}" && delete?.keyEquivalentModifierMask == [.command])
         run(rename)
@@ -682,8 +683,8 @@ enum SelfTest {
         tasks.select(b)
         await synced()
         let taskMenu = rowMenu(b)
-        check("S-015 a task's row menu: Переименовать, Удалить, Новый проект",
-              taskMenu?.items.filter { !$0.isSeparatorItem }.map(\.title) == ["Переименовать", "Удалить", "Новый проект"])
+        check("S-015 a task's row menu: Переименовать, Выполнить, Переместить в, Удалить, Новый проект",
+              taskMenu?.items.filter { !$0.isSeparatorItem }.map(\.title) == ["Переименовать", "Выполнить", "Переместить в", "Удалить", "Новый проект"])
         run(taskMenu?.items.first)
         await waitForRenameField()
         check("S-015 «Переименовать» in a task's row menu opens its title", tasks.editing == b)

@@ -103,7 +103,7 @@ private struct CompletionCircle: View {
                 .frame(width: TaskRow.iconWidth)
         }
         .buttonStyle(.plain)
-        .help("Выполнить задачу (Space)")
+        .help("Выполнить задачу (Пробел)")
         .accessibilityLabel("Выполнить")
         .accessibilityValue(isDone ? "выполнена" : "не выполнена")
     }

@@ -268,10 +268,10 @@ extension SelfTest {
         commandKey("/", code: 44, in: panel)
         await waitUntil { tasks.showsShortcuts }
         let keys = ShortcutList.current.flatMap(\.rows).map(\.keys).joined(separator: " ")
-        let wanted = ["↑", "↓", "←", "→", "⌥", "Return", "Space", "⌘⌫", "⌘]", "⌘[", "⌘↑", "⌘↓", "⌘Z", "⌘F", "⌘1", "⌘2", "Esc", "⌘/", "⌘R"]
+        let wanted = ["↑", "↓", "←", "→", "⌥", "Return", "Пробел", "⌘⌫", "⌘]", "⌘[", "⌘↑", "⌘↓", "⌘Z", "⌘F", "⌘1", "⌘2", "Esc", "⌘/", "⌘R"]
         check("S-033 ⌘/ shows «Сочетания клавиш» in place of the page, no field keeps the keyboard",
               tasks.showsShortcuts && panel.isVisible && !(panel.firstResponder is NSText) && panel.attachedSheet == nil)
-        check("S-033 the list has ↑↓ ←→, ⌥, Return, Space, ⌘⌫, ⌘] ⌘[, ⌘↑ ⌘↓, ⌘Z, ⌘F, ⌘1 ⌘2, Esc, ⌘/ and ⌘R",
+        check("S-033 the list has ↑↓ ←→, ⌥, Return, Пробел, ⌘⌫, ⌘] ⌘[, ⌘↑ ⌘↓, ⌘Z, ⌘F, ⌘1 ⌘2, Esc, ⌘/ and ⌘R",
               wanted.allSatisfy(keys.contains), "missing \(wanted.filter { !keys.contains($0) })")
         let global = GlobalShortcut.current.map(GlobalShortcut.text)
         let opener = ShortcutList.current.first?.rows.first

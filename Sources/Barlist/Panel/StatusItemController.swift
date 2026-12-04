@@ -16,7 +16,7 @@ final class StatusItemController {
             button.image = StatusIcon.image()
             button.imagePosition = .imageOnly
             button.setAccessibilityLabel("Barlist")
-            // «Открыть Barlist (⌃⌥Space)», with the shortcut set now (S-030).
+            // «Открыть Barlist (⌃⌥Пробел)», with the shortcut set now (S-030).
             button.toolTip = GlobalShortcut.tooltip
             button.target = self
             button.action = #selector(clicked)

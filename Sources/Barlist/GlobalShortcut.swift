@@ -22,10 +22,10 @@ enum GlobalShortcut {
         KeyboardShortcuts.onKeyDown(for: .togglePanel, action: action)
     }
 
-    /// «⌃⌥Space». Space is spelled out here as the stories and the glossary
-    /// write it, whatever language KeyboardShortcuts' own strings pick.
+    /// «⌃⌥Пробел»: written as the recorder in Settings writes it (the app
+    /// speaks only Russian), so the list, the tooltip and Settings agree.
     static func text(_ shortcut: KeyboardShortcuts.Shortcut) -> String {
-        shortcut.key == .space ? shortcut.modifiers.ks_symbolicRepresentation + "Space" : shortcut.description
+        shortcut.description
     }
 
     /// What the recorder in Settings refuses (S-041). Since macOS 15 a
@@ -42,7 +42,7 @@ enum GlobalShortcut {
 
     static let rejection = "Это сочетание не подойдёт: macOS 15 и новее не даёт приложениям из песочницы сочетания только с ⌥ и ⇧. Добавьте ⌘ или ⌃."
 
-    /// The status item's hint: «Открыть Barlist (⌃⌥Space)», or without the
+    /// The status item's hint: «Открыть Barlist (⌃⌥Пробел)», or without the
     /// brackets when no shortcut is set.
     static var tooltip: String {
         current.map { "Открыть Barlist (\(text($0)))" } ?? "Открыть Barlist"

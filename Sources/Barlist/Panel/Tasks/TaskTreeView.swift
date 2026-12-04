@@ -490,11 +490,12 @@ final class TreeOutlineCoordinator: NSObject, NSOutlineViewDataSource, NSOutline
     }
 }
 
-/// The context menu of a row. A project offers «Новый подпроект»,
-/// «Переименовать» and «Удалить»; a task «Переименовать» and «Удалить»,
-/// then «Новый проект»; «Входящие» and the empty space under the rows
-/// «Новый проект». Right-click selects the row first, so the shortcuts
-/// shown (⇧⌘N, Return, ⌘⌫) are true for it.
+/// The context menu of a row (S-012, S-051), every item with its shortcut.
+/// A task: «Переименовать», «Выполнить» (or «Вернуть в работу»),
+/// «Переместить в», «Удалить», then «Новый проект». A project: «Новый
+/// подпроект», «Переименовать», «Переместить в», «Удалить». «Входящие» and
+/// the empty space under the rows: «Новый проект». Right-click selects the
+/// row first, so the shortcuts shown (Return, Space, ⇧⌘N, ⌘⌫) are true for it.
 enum TreeMenu {
     static func make(for item: TreeItem?, controller: TaskListController) -> NSMenu {
         let menu = NSMenu(title: "Задачи")
@@ -505,6 +506,7 @@ enum TreeMenu {
                 controller.newSubproject(in: uid)
             })
             menu.addItem(FooterMenu.renameItem { controller.beginRename(.project(uid)) })
+            menu.addItem(FooterMenu.moveToItem(for: .project(uid), controller: controller))
             menu.addItem(.separator())
             menu.addItem(FooterMenu.deleteItem {
                 controller.select(.project(uid))
@@ -512,6 +514,12 @@ enum TreeMenu {
             })
         case .task(let uid):
             menu.addItem(FooterMenu.renameItem { controller.beginRename(.task(uid)) })
+            let isDone = controller.tree.task(uid)?.completedAt != nil
+            menu.addItem(FooterMenu.item(isDone ? "Вернуть в работу" : "Выполнить", key: " ", modifiers: []) {
+                controller.toggleComplete(uid)
+            })
+            menu.addItem(FooterMenu.moveToItem(for: .task(uid), controller: controller))
+            menu.addItem(.separator())
             menu.addItem(FooterMenu.deleteItem {
                 controller.select(.task(uid))
                 controller.deleteSelected()

@@ -13,7 +13,7 @@ import SwiftUI
 enum Snapshot {
     /// Page names from docs/STORIES.md ("Screens:"), plus the icon itself.
     static let pages = ["panel-tasks", "panel-tasks-empty", "panel-tasks-deep", "panel-tasks-search", "panel-tasks-done", "panel-edit", "panel-edit-project",
-                        "panel-footer-menu", "panel-menu", "panel-shortcuts", "panel-icon-hidden", "status-item"] + historyPages
+                        "panel-footer-menu", "panel-menu", "panel-menu-task", "panel-shortcuts", "panel-icon-hidden", "status-item"] + historyPages
 
     static func runIfRequested(delegate: AppDelegate) {
         let env = ProcessInfo.processInfo.environment
@@ -118,12 +118,16 @@ enum Snapshot {
             if case .project(let uid)? = work { tasks.newSubproject(in: uid) }
         case "panel-menu":
             tasks.select(work)
+        case "panel-menu-task":
+            // S-051: a task's menu, every item with its shortcut.
+            if let first = tasks.rows.first { tasks.select(task: first.uid) }
         default: showHistory(page, tasks: tasks)
         }
         try? await Task.sleep(for: .seconds(0.6))
         switch page {
         case "panel-footer-menu": captureWithMenu(controller.panel, to: path)
         case "panel-menu": captureWithContextMenu(on: work, in: controller.panel, tasks: tasks, to: path)
+        case "panel-menu-task": captureWithContextMenu(on: tasks.selection, in: controller.panel, tasks: tasks, to: path)
         case "panel-history-clear": captureRegion(around: controller.panel, to: path)
         default: capture(to: path, window: controller.panel)
         }

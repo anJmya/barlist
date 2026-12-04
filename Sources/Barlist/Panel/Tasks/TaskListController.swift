@@ -564,6 +564,32 @@ final class TaskListController {
         setExpanded(item, true)
     }
 
+    // MARK: S-051 Move to
+
+    /// A move from «Переместить в» (S-051): into a project (nil: «Входящие»
+    /// for a task, the top level for a project), at the bottom of its kind.
+    func move(_ item: TreeItem, into parent: UUID?) {
+        guard canMoveTo(item) else { return }
+        let list = fullTree.children(of: parent.map(TreeItem.project) ?? (item.isTask ? .inbox : nil))
+        let position = item.isTask
+            ? list.filter { $0.isTask && $0 != item && fullTree.canDrag($0) }.count
+            : list.filter { $0.isProject && $0 != item }.count
+        drop(item, at: DropTarget(row: nil, childIndex: nil, parent: parent, position: position))
+    }
+
+    /// «Переместить в» is there for a project or an open task, not during a search.
+    func canMoveTo(_ item: TreeItem) -> Bool { canDrag(item) }
+
+    /// Where «Переместить в» can put `item`: false for its own place now,
+    /// and for a project, itself and its descendants.
+    func canMove(_ item: TreeItem, into parent: UUID?) -> Bool {
+        guard canMoveTo(item) else { return false }
+        let target = parent.map(TreeItem.project) ?? (item.isTask ? .inbox : nil)
+        if fullTree.parent(of: item) == target { return false }  // already there
+        if item.isProject, let target, target == item || fullTree.isDescendant(target, of: item) { return false }
+        return true
+    }
+
     // MARK: Tooltips
 
     /// Rows whose title is cut, so their tooltip shows the whole title. Kept

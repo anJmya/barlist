@@ -28,6 +28,7 @@ enum FooterMenu {
         for (title, key, direction) in moves {
             menu.addItem(item(title, key: key, enabled: controller.canMoveSelected(direction)) { controller.moveSelected(direction) })
         }
+        menu.addItem(moveToItem(for: controller.selection, controller: controller))
         menu.addItem(.separator())
         menu.addItem(item(undo.undoMenuItemTitle, key: "z", enabled: undo.canUndo) { controller.undo() })
         menu.addItem(item(undo.redoMenuItemTitle, key: "z", modifiers: [.command, .shift], enabled: undo.canRedo) { controller.redo() })
@@ -80,6 +81,54 @@ enum FooterMenu {
         ("Переместить в проект выше", "]", .intoProjectAbove),
         ("Вынести из проекта", "[", .outOfProject),
     ]
+
+    /// «Переместить в» (S-051): a submenu with «Входящие» (for a task) or
+    /// «Верхний уровень» (for a project), then every project as an
+    /// indented tree. The row's place now is checked; a project's own
+    /// subtree cannot be picked. Disabled with no row, for a done task and during a search.
+    static func moveToItem(for item: TreeItem?, controller: TaskListController) -> NSMenuItem {
+        let entry = NSMenuItem(title: moveToTitle, action: nil, keyEquivalent: "")
+        guard let item, item != .inbox, controller.canMoveTo(item) else {
+            entry.isEnabled = false
+            return entry
+        }
+        let submenu = NSMenu(title: moveToTitle)
+        submenu.autoenablesItems = false
+        let tree = controller.fullTree
+        func add(_ title: String, level: Int, parent: UUID?) {
+            let choice = self.item(shortened(title), key: "", modifiers: [], enabled: controller.canMove(item, into: parent)) {
+                controller.move(item, into: parent)
+            }
+            if choice.title != title { choice.toolTip = title }
+            // A menu indents 1 level by a few points only; two make the tree readable.
+            choice.indentationLevel = min(level * 2, 15)
+            let target = parent.map(TreeItem.project) ?? (item.isTask ? .inbox : nil)
+            if tree.parent(of: item) == target { choice.state = .on }
+            submenu.addItem(choice)
+        }
+        add(item.isTask ? "Входящие" : topLevelTitle, level: 0, parent: nil)
+        if !tree.children(of: nil).filter(\.isProject).isEmpty { submenu.addItem(.separator()) }
+        func walk(_ parent: TreeItem?, level: Int) {
+            for child in tree.children(of: parent) where child.isProject {
+                guard let uid = child.uid else { continue }
+                add(tree.title(of: child), level: level, parent: uid)
+                walk(child, level: level + 1)
+            }
+        }
+        walk(nil, level: 0)
+        entry.submenu = submenu
+        return entry
+    }
+
+    static let moveToTitle = "Переместить в"
+
+    /// A long project name, cut in the middle as in the tree, so the submenu stays narrow.
+    static func shortened(_ title: String, limit: Int = 40) -> String {
+        guard title.count > limit else { return title }
+        let keep = limit - 1
+        return String(title.prefix(keep - keep / 2)) + "…" + String(title.suffix(keep / 2))
+    }
+    static let topLevelTitle = "Верхний уровень"
 
     /// «Переименовать», shown with Return (it is a list key, not a menu shortcut).
     static func renameItem(enabled: Bool = true, action: @escaping () -> Void) -> NSMenuItem {

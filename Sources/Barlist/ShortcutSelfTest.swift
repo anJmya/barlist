@@ -23,7 +23,9 @@ extension SelfTest {
             check("S-030 the icon's hint names the shortcut", status.item.button?.toolTip == "Открыть Barlist (\(GlobalShortcut.text(shortcut)))",
                   status.item.button?.toolTip ?? "nil")
         }
-        check("S-030 the default hint reads «Открыть Barlist (⌃⌥Space)»", GlobalShortcut.text(GlobalShortcut.standard) == "⌃⌥Space")
+        check("S-030 the default hint reads «Открыть Barlist (⌃⌥Пробел)», as the recorder in Settings writes it",
+              GlobalShortcut.text(GlobalShortcut.standard) == "⌃⌥Пробел" && GlobalShortcut.standard.description == "⌃⌥Пробел",
+              GlobalShortcut.text(GlobalShortcut.standard))
 
         // A press, as a real key event when Barlist may post one, else the shortcut's handler.
         let real = shortcut.map { pressShortcut($0) } ?? false
