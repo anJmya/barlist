@@ -20,6 +20,9 @@ enum SeedData {
         try? context.save()
     }
 
+    /// The task S-053 is about.
+    static let longExample = "20 декабря созвониться с директором Симплекс - Дмитрием Владимировичем. +79264265555"
+
     static func insert(into context: ModelContext, now: Date) {
         func ago(_ hours: Double) -> Date { now.addingTimeInterval(-hours * 3_600) }
         func event(_ kind: TaskEventKind, _ task: TaskItem, _ date: Date) {
@@ -36,8 +39,10 @@ enum SeedData {
         _ = task("Позвонить Анне", at: 0, created: 1)
         _ = task("Записаться к стоматологу", at: 1, created: 3)
         _ = task("Прочитать статью про local-first и выписать три идеи, которые стоит попробовать в Barlist", at: 2, created: 5)
-        _ = task("Продлить паспорт", at: 3, created: 26)
-        _ = task("Купить батарейки для мыши", at: 4, created: 30)
+        // S-053: a long one that takes 3 lines in the panel.
+        _ = task(longExample, at: 3, created: 20)
+        _ = task("Продлить паспорт", at: 4, created: 26)
+        _ = task("Купить батарейки для мыши", at: 5, created: 30)
 
         // Projects, five levels deep under Работа (S-010, panel-tasks-deep), all
         // closed: opening a project is something people do, not seed data.
@@ -68,7 +73,7 @@ enum SeedData {
         _ = task("Выбрать плитку", in: repair, at: 0, created: 70)
 
         // Done and deleted: they live in History.
-        let done = task("Оплатить интернет", at: 5, created: 50)
+        let done = task("Оплатить интернет", at: 6, created: 50)
         done.completedAt = ago(20)
         event(.completed, done, ago(20))
         let doneWork = task("Отправить счёт клиенту", in: work, at: 1, created: 60)
@@ -79,19 +84,19 @@ enum SeedData {
         event(.deleted, gone, ago(30))
 
         // More History (S-020): today, yesterday and earlier days, done and deleted.
-        let gift = task("Купить подарок коллеге", at: 6, created: 8)
+        let gift = task("Купить подарок коллеге", at: 7, created: 8)
         gift.deletedAt = ago(1.5)
         event(.deleted, gift, ago(1.5))
         let tiles = task("Заказать образцы плитки", in: repair, at: 1, created: 90)
         tiles.completedAt = ago(0.5)
         event(.completed, tiles, ago(0.5))
-        let parcel = task("Забрать посылку на почте", at: 7, created: 120)
+        let parcel = task("Забрать посылку на почте", at: 8, created: 120)
         parcel.completedAt = ago(75)
         event(.completed, parcel, ago(75))
         let draft = task("Черновик письма о переезде офиса и новых пропусках для всей команды", in: work, at: 2, created: 150)
         draft.deletedAt = ago(100)
         event(.deleted, draft, ago(100))
-        let visa = task("Проверить, нужна ли виза", at: 8, created: 300)
+        let visa = task("Проверить, нужна ли виза", at: 9, created: 300)
         visa.completedAt = ago(250)
         event(.completed, visa, ago(250))
     }

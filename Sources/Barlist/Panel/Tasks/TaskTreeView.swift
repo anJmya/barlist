@@ -89,6 +89,14 @@ final class TreeOutlineView: NSOutlineView {
     /// with the panel's 16 pt margin and sits inside the selection.
     static let leadingInset: CGFloat = Space.md
     var menuProvider: ((Int) -> NSMenu?)?
+    /// The width changed: wrapped titles need new row heights (S-053).
+    var onWidthChange: (() -> Void)?
+
+    override func setFrameSize(_ newSize: NSSize) {
+        let changed = newSize.width != frame.width
+        super.setFrameSize(newSize)
+        if changed { onWidthChange?() }
+    }
 
     override func frameOfOutlineCell(atRow row: Int) -> NSRect {
         var frame = super.frameOfOutlineCell(atRow: row)
@@ -162,7 +170,18 @@ final class TreeOutlineCoordinator: NSObject, NSOutlineViewDataSource, NSOutline
     /// True while this coordinator changes the outline, so its delegate calls are not user actions.
     private var syncing = false
     private var collapsing = false
-    private var lastHeights: (TreeItem?, Bool) = (nil, false)
+    /// What the row heights were last measured for (S-053).
+    private var measured: HeightKey?
+    /// The cell width of a row at level 0; deeper rows are 16 pt narrower per level.
+    private var cellWidth: CGFloat = 0
+
+    private struct HeightKey: Equatable {
+        let width: CGFloat
+        let selection: TreeItem?
+        let editing: TreeItem?
+        let renameIsEmpty: Bool
+        let version: Int
+    }
 
     init(controller: TaskListController) {
         self.controller = controller
@@ -181,7 +200,10 @@ final class TreeOutlineCoordinator: NSObject, NSOutlineViewDataSource, NSOutline
 
     func sync() {
         guard let outline else { return }
-        controller.onTruncationChange = { [weak self] item in self?.updateToolTip(item) }
+        // Later: row heights report truncation while the outline lays out its rows.
+        controller.onTruncationChange = { [weak self] item in DispatchQueue.main.async { self?.updateToolTip(item) } }
+        controller.onRowHeightChange = { [weak self] item in self?.remeasure([item]) }
+        (outline as? TreeOutlineView)?.onWidthChange = { [weak self] in self?.remeasureAll() }
         syncing = true
         defer { syncing = false }
         let tree = controller.tree
@@ -199,14 +221,58 @@ final class TreeOutlineCoordinator: NSObject, NSOutlineViewDataSource, NSOutline
         }
         syncExpansion(tree.children(of: nil), in: outline)
         NSAnimationContext.endGrouping()
-        let heights = (controller.editing, controller.renameIsEmpty)
-        if heights.0 != lastHeights.0 || heights.1 != lastHeights.1 {
-            lastHeights = heights
-            outline.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<outline.numberOfRows))
-        }
-        syncSelection(in: outline)
         outline.sizeLastColumnToFit()
+        remeasureAll()
+        syncSelection(in: outline)
         for item in controller.truncated { updateToolTip(item) }
+    }
+
+    // MARK: Row heights (S-053)
+
+    /// Measures every row again when the width, the selection, the edited
+    /// row or the tree changed. No animation: ↑↓ move row by row at once.
+    func remeasureAll() {
+        guard let outline else { return }
+        if outline.numberOfRows > 0, let first = item(outline.item(atRow: 0)) {
+            cellWidth = outline.frameOfCell(atColumn: 0, row: 0).width + CGFloat(controller.tree.level(of: first)) * outline.indentationPerLevel
+        }
+        let key = HeightKey(width: cellWidth, selection: controller.selection, editing: controller.editing,
+                            renameIsEmpty: controller.renameIsEmpty, version: controller.version)
+        guard key != measured else { return }
+        measured = key
+        noteHeights(IndexSet(integersIn: 0..<outline.numberOfRows))
+    }
+
+    func remeasure(_ items: [TreeItem]) {
+        guard let outline else { return }
+        let rows = items.compactMap { nodes[$0] }.map { outline.row(forItem: $0) }.filter { $0 >= 0 }
+        noteHeights(IndexSet(rows))
+    }
+
+    private func noteHeights(_ rows: IndexSet) {
+        guard let outline, !rows.isEmpty else { return }
+        NSAnimationContext.beginGrouping()
+        NSAnimationContext.current.duration = 0
+        outline.noteHeightOfRows(withIndexesChanged: rows)
+        NSAnimationContext.endGrouping()
+    }
+
+    /// A task's height for its title at its level: 2 lines at most, all of
+    /// it when selected or renamed. Also notes whether the title is cut,
+    /// for the tooltip.
+    private func taskHeight(_ item: TreeItem, title: String) -> CGFloat {
+        guard cellWidth > 0 else { return TaskRow.height }
+        let width = TitleMetrics.titleWidth(cellWidth: cellWidth - CGFloat(controller.tree.level(of: item)) * TreeOutlineView.indent)
+        let isEditing = controller.editing == item
+        let text = isEditing ? controller.renameText : title
+        let whole = TitleMetrics.rowHeight(text, width: width, maxLines: nil)
+        if isEditing || controller.selection == item {
+            controller.setTruncated(item, false)
+            return whole
+        }
+        let shown = TitleMetrics.rowHeight(text, width: width, maxLines: TitleMetrics.collapsedLines)
+        controller.setTruncated(item, whole > shown)
+        return shown
     }
 
     /// Row-level changes, so a row being renamed keeps its field and
@@ -326,8 +392,15 @@ final class TreeOutlineCoordinator: NSObject, NSOutlineViewDataSource, NSOutline
     }
 
     func outlineView(_ outlineView: NSOutlineView, heightOfRowByItem item: Any) -> CGFloat {
-        let item = self.item(item)
-        return item != nil && item == controller.editing && controller.renameIsEmpty ? TaskRow.heightWithMessage : TaskRow.height
+        guard let item = self.item(item) else { return TaskRow.height }
+        var height = TaskRow.height
+        if case .task(let uid) = item, let task = controller.tree.task(uid) {
+            height = taskHeight(item, title: task.title)
+        }
+        if item == controller.editing && controller.renameIsEmpty {
+            height += TaskRow.heightWithMessage - TaskRow.height
+        }
+        return height
     }
 
     func outlineViewSelectionDidChange(_ notification: Notification) {

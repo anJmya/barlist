@@ -12,12 +12,16 @@ struct TitleField: NSViewRepresentable {
     var placeholder: String = ""
     var accessibilityLabel: String
     var bordered = true
+    /// The rename field of a task (S-053): the title wraps and the field grows; Return still saves.
+    var wraps = false
     /// Return true when the command was used.
     var onCommand: (Command, NSTextField) -> Bool
     /// Editing ended some other way (focus left the field).
     var onEndEditing: ((NSTextField) -> Void)? = nil
     /// The field is in its window, or `focusRequest` changed: the owner focuses it.
     var onAppear: ((NSTextField) -> Void)? = nil
+    /// Every change of the text, as it is typed.
+    var onTextChange: ((String) -> Void)? = nil
     /// Change it to have `onAppear` called again (SwiftUI may keep the same field).
     var focusRequest = 0
 
@@ -34,10 +38,18 @@ struct TitleField: NSViewRepresentable {
         field.focusRingType = .exterior
         field.font = .preferredFont(forTextStyle: .body)
         Self.setPlaceholder(placeholder, on: field)
-        field.usesSingleLineMode = true
-        field.lineBreakMode = .byTruncatingTail
-        field.cell?.isScrollable = true
-        field.cell?.wraps = false
+        if wraps {
+            field.usesSingleLineMode = false
+            field.lineBreakMode = .byWordWrapping
+            field.font = TitleMetrics.font
+            field.cell?.isScrollable = false
+            field.cell?.wraps = true
+        } else {
+            field.usesSingleLineMode = true
+            field.lineBreakMode = .byTruncatingTail
+            field.cell?.isScrollable = true
+            field.cell?.wraps = false
+        }
         field.delegate = context.coordinator
         field.setContentHuggingPriority(.defaultLow, for: .horizontal)
         field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -65,6 +77,13 @@ struct TitleField: NSViewRepresentable {
         (field as? FittingTitleField)?.fullPlaceholder = text
     }
 
+    /// A wrapping field is as tall as its whole text at the offered width.
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView field: NSTextField, context: Context) -> CGSize? {
+        guard wraps, let width = proposal.width else { return nil }
+        let text = field.currentEditor()?.string ?? field.stringValue
+        return CGSize(width: width, height: TitleMetrics.textHeight(text, width: width, maxLines: nil))
+    }
+
     func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
 
     final class Coordinator: NSObject, NSTextFieldDelegate {
@@ -85,8 +104,24 @@ struct TitleField: NSViewRepresentable {
             case #selector(NSResponder.moveDown(_:)): .down
             default: nil
             }
+            // ⌥Return and ⌃Return would put a line break into a wrapping field; a title has none.
+            if command == nil, [#selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)), #selector(NSResponder.insertLineBreak(_:))].contains(selector) {
+                return true
+            }
             guard let command else { return false }
             return parent.onCommand(command, field)
+        }
+
+        func controlTextDidChange(_ notification: Notification) {
+            guard let field = notification.object as? NSTextField else { return }
+            // A pasted line break becomes a space: a title is one paragraph.
+            if let editor = field.currentEditor() as? NSTextView, editor.string.contains(where: \.isNewline) {
+                let range = editor.selectedRange()
+                editor.string = editor.string.map { $0.isNewline ? " " : String($0) }.joined()
+                editor.setSelectedRange(range)
+            }
+            if parent.wraps { field.invalidateIntrinsicContentSize() }
+            parent.onTextChange?(field.currentEditor()?.string ?? field.stringValue)
         }
 
         func controlTextDidEndEditing(_ notification: Notification) {

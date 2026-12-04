@@ -1,7 +1,7 @@
 # Barlist stories
 
 Источник: [BRIEF.md](BRIEF.md), [research/menubar-todo.md](research/menubar-todo.md). Приложения-образца нет. Колонка `Screens:` называет страницы snapshot-режима:
-`panel-tasks`, `panel-tasks-empty`, `panel-tasks-deep` (дерево 5 уровней), `panel-tasks-search` (поиск в задачах), `panel-edit`, `panel-edit-project` (новый подпроект с полем названия), `panel-footer-menu` (меню «…» открыто), `panel-shortcuts` (список сочетаний клавиш), `panel-icon-hidden` (панель открыта хоткеем, пока macOS прячет иконку), `panel-history`, `panel-history-search`, `panel-history-clear` (диалог «Очистить Историю?»), `panel-menu` (контекстное меню проекта), `panel-menu-task` (контекстное меню задачи), `settings`, `settings-done-never`, `panel-tasks-done`.
+`panel-tasks`, `panel-tasks-empty`, `panel-tasks-deep` (дерево 5 уровней), `panel-tasks-search` (поиск в задачах), `panel-edit`, `panel-edit-project` (новый подпроект с полем названия), `panel-tasks-long` (длинная задача в 2 строки и выделенная целиком), `panel-edit-long` (переименование длинной задачи), `panel-footer-menu` (меню «…» открыто), `panel-shortcuts` (список сочетаний клавиш), `panel-icon-hidden` (панель открыта хоткеем, пока macOS прячет иконку), `panel-history`, `panel-history-search`, `panel-history-clear` (диалог «Очистить Историю?»), `panel-menu` (контекстное меню проекта), `panel-menu-task` (контекстное меню задачи), `settings`, `settings-done-never`, `panel-tasks-done`.
 
 Метки проверки: `[snap]` снимок, `[unit]` юнит-тест, `[self]` self-test, `[manual]` человек должен попробовать сам.
 
@@ -497,10 +497,10 @@ UX:
 - Проекты остаются в одну строку с обрезкой посередине.
 - Подсказка с полным текстом при наведении остаётся только для обрезанных строк.
 Acceptance:
-- [snap] Длинная задача в 2 строки с многоточием в конце; выделенная видна целиком; светлая и тёмная темы.
-- [self] Выделение длинной задачи меняет высоту строки, уход выделения возвращает её; ↑↓ проходят по строкам без прыжков.
-- [snap] Переименование длинной задачи показывает весь текст в несколько строк.
-Status: todo
+- [x] [snap] Длинная задача в 2 строки с многоточием в конце; выделенная видна целиком; светлая и тёмная темы. (panel-tasks-long)
+- [x] [self] Выделение длинной задачи меняет высоту строки, уход выделения возвращает её; ↑↓ проходят по строкам без прыжков.
+- [x] [snap] Переименование длинной задачи показывает весь текст в несколько строк. (panel-edit-long)
+Status: done (the title is an AppKit wrapping label and the same kind of field measures it (`TitleMetrics`), so the outline's `heightOfRowByItem` matches what the row draws; heights are noted again without animation when the width, the selection, the edited row or the tree change, and on every keystroke in the rename field. Titles use the plain system font at the body size: with the text-style font macOS 26 hyphenates Russian words in labels, and the rename field would wrap differently. A pasted line break becomes a space; ⌥Return and ⌃Return do nothing. Seed data has the example task. Unverified by hand: hovering for the tooltip, typing in the field with a real keyboard, VoiceOver reading a wrapped row)
 
 ## M7 Recognition
 Итог: из текста задачи Barlist сам видит дату и телефон.

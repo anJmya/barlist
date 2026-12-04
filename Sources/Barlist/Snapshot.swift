@@ -13,6 +13,7 @@ import SwiftUI
 enum Snapshot {
     /// Page names from docs/STORIES.md ("Screens:"), plus the icon itself.
     static let pages = ["panel-tasks", "panel-tasks-empty", "panel-tasks-deep", "panel-tasks-search", "panel-tasks-done", "panel-edit", "panel-edit-project",
+                        "panel-tasks-long", "panel-edit-long",
                         "panel-footer-menu", "panel-menu", "panel-menu-task", "panel-shortcuts", "panel-icon-hidden", "status-item"] + historyPages
 
     static func runIfRequested(delegate: AppDelegate) {
@@ -116,6 +117,15 @@ enum Snapshot {
             // S-011, S-012: a new subproject in Работа, its name ready to type.
             tasks.setExpanded(.inbox, false)
             if case .project(let uid)? = work { tasks.newSubproject(in: uid) }
+        case "panel-tasks-long":
+            // S-053: the long task in 2 lines with "…", another long one selected and whole.
+            if let read = tasks.rows.first(where: { $0.title.hasPrefix("Прочитать статью") }) { tasks.select(task: read.uid) }
+        case "panel-edit-long":
+            // S-053: renaming the long task shows all of it, wrapped.
+            if let long = tasks.rows.first(where: { $0.title == SeedData.longExample }) {
+                tasks.select(task: long.uid)
+                tasks.beginRename(task: long.uid)
+            }
         case "panel-menu":
             tasks.select(work)
         case "panel-menu-task":
@@ -144,7 +154,7 @@ enum Snapshot {
         case "panel-tasks-done":
             for _ in doneForShot { tasks.undo() }
             CompletedTasks.shared.mode = .afterDelay
-        case "panel-edit": tasks.cancelRename()
+        case "panel-edit", "panel-edit-long": tasks.cancelRename()
         case "panel-edit-project":
             tasks.cancelRename()
             tasks.setExpanded(.inbox, true)

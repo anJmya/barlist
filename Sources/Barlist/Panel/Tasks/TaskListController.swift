@@ -411,10 +411,22 @@ final class TaskListController {
     private func beginEditing(_ item: TreeItem) {
         if let editing, editing != item { finishRename() }
         selection = item
+        renameText = title(of: item)
         renameIsEmpty = false
         editing = item
         renameRequest += 1
         // The row shows its field on the next SwiftUI update; `renameFieldAppeared` focuses it.
+    }
+
+    /// What the rename field holds now; the row grows with it (S-053).
+    @ObservationIgnored private(set) var renameText = ""
+    /// The outline measures a row again when its height may have changed.
+    @ObservationIgnored var onRowHeightChange: ((TreeItem) -> Void)?
+
+    func renameTextChanged(_ text: String) {
+        guard let editing, text != renameText else { return }
+        renameText = text
+        onRowHeightChange?(editing)
     }
 
     /// Called by the rename field once it is in the window.
@@ -592,8 +604,9 @@ final class TaskListController {
 
     // MARK: Tooltips
 
-    /// Rows whose title is cut, so their tooltip shows the whole title. Kept
-    /// for the self-test; the rows draw the tooltip themselves.
+    /// Rows whose title is cut, so their tooltip shows the whole title: a
+    /// project cut in the middle, a task longer than 2 lines and not selected
+    /// (S-053). The outline puts the tooltip on the row.
     @ObservationIgnored private(set) var truncated: Set<TreeItem> = []
 
     /// The outline puts the tooltip on the row (S-050: clicks pass the cells).

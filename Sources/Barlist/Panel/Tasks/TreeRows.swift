@@ -65,7 +65,7 @@ struct TreeRowContent: View {
                     onRenameCommand: renameCommand,
                     onRenameEnd: { _ in controller.finishRename() },
                     onRenameAppear: { field in controller.renameFieldAppeared(field) },
-                    onTruncation: { controller.setTruncated(item, $0) }
+                    onRenameChange: { controller.renameTextChanged($0) }
                 )
             }
         case .inbox, .project:
