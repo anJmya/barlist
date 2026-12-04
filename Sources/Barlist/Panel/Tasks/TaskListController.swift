@@ -447,17 +447,18 @@ final class TaskListController {
     /// edited row while the old one still shows its field, so the row's field
     /// exists twice for a moment. An older field that ends editing, or the
     /// focused field leaving the window with its cell, must not end the rename:
-    /// focus moves to the field that is still in the window. Only a field that
+    /// focus moves to the field that is still in the window, or to the new
+    /// cell's field when it appears (`renameFieldAppeared`). Only a field that
     /// stays in the window and loses focus (a click elsewhere) saves.
     func renameFieldEnded(_ field: NSTextField) {
-        guard field === renameField || renameField == nil else { return }
+        guard field === renameField else { return }
         let session = renameSession
         DispatchQueue.main.async { [weak self, weak field] in
             guard let self, self.editing != nil, self.renameSession == session else { return }
             if self.renameFields.allObjects.contains(where: { $0.window != nil && $0.currentEditor() != nil }) { return }
             if let field, field.window != nil { return self.finishRename() }
             let live = self.renameFields.allObjects.first { $0 !== field && $0.window != nil }
-            guard let live, let window = live.window else { return self.finishRename() }
+            guard let live, let window = live.window else { return }
             self.renameField = live
             if live.currentEditor() == nil {
                 window.makeFirstResponder(live)
@@ -470,7 +471,7 @@ final class TaskListController {
     @discardableResult
     func commitRename(_ text: String? = nil) -> Bool {
         guard let item = editing else { return true }
-        let title = text ?? renameField?.stringValue ?? ""
+        let title = text ?? renameField?.stringValue ?? renameText
         let saved: Bool = switch item {
         case .task(let uid): store.rename(uid, to: title)
         case .project(let uid) where uid == newProject: store.finishNewProject(uid, title: title)

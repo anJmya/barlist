@@ -259,7 +259,9 @@ enum SelfTest {
               firstTask?.completedAt == nil && events(.uncompleted, first) == 1 && tasks.rows.first?.uid == first)
         if let first { tasks.toggleComplete(first) }  // the circle's action
         // The app's own 2 s timer.
-        await waitUntil(timeout: 3) { !tasks.rows.contains { $0.uid == first } }
+        await waitUntil(timeout: 3) {
+            !tasks.rows.contains { $0.uid == first } && tasks.selectedTask != nil && tasks.selectedTask == tasks.rows.first?.uid
+        }
         check("S-004 2 s after the circle the row leaves the list", !tasks.rows.contains { $0.uid == first } && firstTask?.completedAt != nil)
         check("S-004 selection moves to the next task", tasks.selectedTask != nil && tasks.selectedTask == tasks.rows.first?.uid)
         sendKeyEquivalent("z", in: panel)
