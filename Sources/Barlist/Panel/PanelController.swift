@@ -55,7 +55,7 @@ final class PanelController {
     /// When the panel last closed because it lost key status. A click on the
     /// status item first takes key status away and then toggles; without this
     /// the same click would close and reopen the panel.
-    private var lastAutoClose: Date = .distantPast
+    private(set) var lastAutoClose: Date = .distantPast
 
     var isOpen: Bool { panel.isVisible }
 

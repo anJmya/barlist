@@ -13,6 +13,30 @@ enum SelfTest {
     private static var failures = 0
     private static var count = 0
 
+    /// Story ids after --selftest (`tools/selftest.sh S-050 S-053`), or
+    /// SELFTEST_ONLY="S-050,S-053": only those check groups run and only
+    /// their checks are reported. nil runs everything.
+    static let only: Set<String>? = {
+        let args = CommandLine.arguments.drop { $0 != "--selftest" }.dropFirst()
+        let env = ProcessInfo.processInfo.environment["SELFTEST_ONLY"]?.split(separator: ",").map(String.init) ?? []
+        let ids = Set((args + env).map { $0.trimmingCharacters(in: .whitespaces).uppercased() }.filter(isStoryID))
+        return ids.isEmpty ? nil : ids
+    }()
+
+    /// The story ids of the group running now, for `check`.
+    private static var group: Set<String> = []
+
+    nonisolated private static func isStoryID(_ text: String) -> Bool {
+        text.count == 5 && text.hasPrefix("S-") && text.dropFirst(2).allSatisfy(\.isNumber)
+    }
+
+    /// True when the filter takes one of `ids`; the group's checks follow it.
+    static func runs(_ ids: String...) -> Bool {
+        group = Set(ids)
+        guard let only else { return true }
+        return !group.isDisjoint(with: only)
+    }
+
     static func runIfRequested(delegate: AppDelegate) {
         guard requested else { return }
         // Print each line at once, so a crash keeps the lines before it.
@@ -22,30 +46,37 @@ enum SelfTest {
             finish(code: 1)
             return
         }
+        if let only { print("SELFTEST only \(only.sorted().joined(separator: " "))") }
+        let started = Date.now
         Task {
+            // The status item and the panel settle after launch.
             try? await Task.sleep(for: .seconds(0.5))
             // The checks expect done tasks to leave after 2 s (S-004); the
             // person's choice comes back at the end (S-043).
             let completedMode = CompletedTasks.shared.mode
             CompletedTasks.shared.mode = .afterDelay
-            await panelChecks(delegate)
-            storeChecks(delegate)
-            await taskChecks(delegate)
-            await treeChecks(delegate)
-            await historyChecks(delegate)
-            await shortcutChecks(delegate)  // ShortcutSelfTest.swift
-            await iconHiddenChecks(delegate)  // SelfTestIconHidden.swift
-            await shortcutChangeChecks(delegate)
-            await settingsWindowChecks(delegate)  // SettingsSelfTest.swift
-            await loginItemChecks(delegate)
-            await keyboardChecks(delegate)  // SelfTestKeyboard.swift
-            await taskSearchChecks(delegate)
-            await shortcutListChecks(delegate)
-            await completedModeChecks(delegate)  // SelfTestCompleted.swift
-            await dragChecks(delegate)  // SelfTestDrag.swift
-            await rowMenuChecks(delegate)  // SelfTestRowMenu.swift
+            if runs("S-001") { await panelChecks(delegate) }
+            if runs("S-002") { storeChecks(delegate) }
+            if runs("S-003", "S-004", "S-005", "S-006", "S-007", "S-008", "S-010") { await taskChecks(delegate) }
+            // Tree, then S-015 to S-018 on the projects it builds (editChecks).
+            if runs("S-007", "S-010", "S-011", "S-012", "S-013", "S-014", "S-015", "S-016", "S-017", "S-018") { await treeChecks(delegate) }
+            if runs("S-007", "S-020", "S-021", "S-022", "S-023", "S-024", "S-031") { await historyChecks(delegate) }
+            if runs("S-030") {
+                await shortcutChecks(delegate)  // ShortcutSelfTest.swift
+                await iconHiddenChecks(delegate)  // SelfTestIconHidden.swift
+            }
+            if runs("S-041") { await shortcutChangeChecks(delegate) }
+            if runs("S-040", "S-052") { await settingsWindowChecks(delegate) }  // SettingsSelfTest.swift
+            if runs("S-042") { await loginItemChecks(delegate) }
+            if runs("S-031", "S-034") { await keyboardChecks(delegate) }  // SelfTestKeyboard.swift
+            if runs("S-032") { await taskSearchChecks(delegate) }
+            if runs("S-033") { await shortcutListChecks(delegate) }
+            if runs("S-043") { await completedModeChecks(delegate) }  // SelfTestCompleted.swift
+            if runs("S-007", "S-050") { await dragChecks(delegate) }  // SelfTestDrag.swift
+            if runs("S-007", "S-051") { await rowMenuChecks(delegate) }  // SelfTestRowMenu.swift
             CompletedTasks.shared.mode = completedMode
-            print(failures == 0 ? "SELFTEST PASS \(count) checks" : "SELFTEST FAIL \(failures) of \(count) checks")
+            let seconds = Int(Date.now.timeIntervalSince(started).rounded())
+            print(failures == 0 ? "SELFTEST PASS \(count) checks in \(seconds) s" : "SELFTEST FAIL \(failures) of \(count) checks in \(seconds) s")
             quitWithCommandQ(delegate, code: failures == 0 ? 0 : 1)
         }
     }
@@ -71,7 +102,7 @@ enum SelfTest {
         // A click on the icon, through the button's own action.
         let frontBefore = NSWorkspace.shared.frontmostApplication
         button?.performClick(nil)
-        try? await Task.sleep(for: .seconds(0.3))
+        await waitUntil { panel.isVisible }
         check("S-001 click opens the panel", panel.isVisible && controller.state.isOpen)
         check("S-001 panel is 360 pt wide", panel.frame.width == 360, "\(panel.frame.width)")
         let anchor = status.anchor
@@ -87,24 +118,24 @@ enum SelfTest {
         check("S-001 panel asks its content to focus the new task field", controller.state.focus == .newTask && controller.state.focusRequest > 0)
 
         button?.performClick(nil)
-        try? await Task.sleep(for: .seconds(0.3))
+        await waitUntil { !panel.isVisible }
         check("S-001 second click closes the panel", !panel.isVisible && !controller.state.isOpen)
 
         // Esc, as a real key event sent to the panel.
-        try? await Task.sleep(for: .seconds(0.4))
+        await closePanel(controller)
         button?.performClick(nil)
-        try? await Task.sleep(for: .seconds(0.3))
+        await waitUntil { panel.isVisible }
         _ = await waitForKey(panel)
         if let esc = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
                                       windowNumber: panel.windowNumber, context: nil, characters: "\u{1b}",
                                       charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53) {
             panel.sendEvent(esc)
         }
-        try? await Task.sleep(for: .seconds(0.3))
+        await waitUntil { !panel.isVisible }
         check("S-001 Esc closes the panel", !panel.isVisible)
 
         // Losing key status (what a click in another app does) closes it.
-        try? await Task.sleep(for: .seconds(0.4))
+        await closePanel(controller)
         controller.show(below: status.anchor)
         panel.resignKey()
         check("S-001 losing key status closes the panel", !panel.isVisible)
@@ -113,7 +144,7 @@ enum SelfTest {
         controller.show(below: status.anchor)
         NotificationCenter.default.post(name: NSApplication.didChangeScreenParametersNotification, object: NSApp)
         NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.didWakeNotification, object: NSWorkspace.shared)
-        try? await Task.sleep(for: .seconds(0.3))
+        await waitUntil { !panel.isVisible }
         check("S-001 (simulated) wake and display change keep the icon and close the panel",
               status.item.isVisible && status.item.button?.window != nil && !panel.isVisible)
 
@@ -167,13 +198,7 @@ enum SelfTest {
         let store = tasks.store
         let button = delegate.statusItem.item.button
         var titles: [String] { tasks.rows.map(\.title) }
-        func open() async {
-            if panel.isVisible { controller.close() }
-            try? await Task.sleep(for: .seconds(0.4))
-            button?.performClick(nil)
-            try? await Task.sleep(for: .seconds(0.3))
-            _ = await waitForKey(panel)
-        }
+        func open() async { await openPanel(delegate) }
         func fieldEditorOwner() -> NSTextField? {
             (panel.firstResponder as? NSTextView)?.delegate as? NSTextField
         }
@@ -229,7 +254,8 @@ enum SelfTest {
         check("S-004 Space again in the grace period puts it back in work",
               firstTask?.completedAt == nil && events(.uncompleted, first) == 1 && tasks.rows.first?.uid == first)
         if let first { tasks.toggleComplete(first) }  // the circle's action
-        try? await Task.sleep(for: .seconds(2.3))
+        // The app's own 2 s timer.
+        await waitUntil(timeout: 3) { !tasks.rows.contains { $0.uid == first } }
         check("S-004 2 s after the circle the row leaves the list", !tasks.rows.contains { $0.uid == first } && firstTask?.completedAt != nil)
         check("S-004 selection moves to the next task", tasks.selectedTask != nil && tasks.selectedTask == tasks.rows.first?.uid)
         sendKeyEquivalent("z", in: panel)
@@ -274,7 +300,7 @@ enum SelfTest {
         await waitUntil { fieldEditorOwner() === tasks.renameField && tasks.renameField != nil }
         typeText("Купить хлеб и молоко", into: panel)
         button?.performClick(nil)  // the icon closes the panel mid-edit
-        try? await Task.sleep(for: .seconds(0.3))
+        await waitUntil { !panel.isVisible }
         check("S-005 closing the panel while renaming saves the title", !panel.isVisible && firstTask?.title == "Купить хлеб и молоко"
               && tasks.editing == nil)
 
@@ -288,7 +314,7 @@ enum SelfTest {
         let doomed = order[1]
         let windowsBefore = NSApp.windows.filter(\.isVisible).count
         press(.delete, command: true, in: panel)
-        try? await Task.sleep(for: .seconds(0.3))
+        await waitUntil { store.task(doomed)?.deletedAt != nil }
         let doomedTask = store.task(doomed)
         check("S-006 ⌘⌫ deletes the selected task softly", doomedTask?.deletedAt != nil && !tasks.rows.contains { $0.uid == doomed }
               && events(.deleted, doomed) == 1)
@@ -314,8 +340,6 @@ enum SelfTest {
         check("S-007 ⌘Z undoes the add", added != nil && store.task(added!) == nil && tasks.rows.first?.title != "Отменяемая")
         sendKeyEquivalent("z", shift: true, in: panel)
         check("S-007 ⇧⌘Z redoes the add", tasks.rows.first?.uid == added && events(.created, added) == 1)
-        controller.close()
-        try? await Task.sleep(for: .seconds(0.4))
         await open()
         sendKeyEquivalent("z", in: panel)
         check("S-007 the undo stack survives closing and opening the panel", added.flatMap { store.task($0) } == nil)
@@ -364,14 +388,7 @@ enum SelfTest {
         let panel = controller.panel!
         let tasks = delegate.tasks
         let store = tasks.store
-        let button = delegate.statusItem.item.button
-        func open() async {
-            if panel.isVisible { controller.close() }
-            try? await Task.sleep(for: .seconds(0.4))
-            button?.performClick(nil)
-            try? await Task.sleep(for: .seconds(0.3))
-            _ = await waitForKey(panel)
-        }
+        func open() async { await openPanel(delegate) }
         func fieldEditorOwner() -> NSTextField? {
             (panel.firstResponder as? NSTextView)?.delegate as? NSTextField
         }
@@ -565,13 +582,7 @@ enum SelfTest {
         let store = tasks.store
         let button = delegate.statusItem.item.button
         let workUID = work.uid
-        func open() async {
-            if panel.isVisible { controller.close() }
-            try? await Task.sleep(for: .seconds(0.4))
-            button?.performClick(nil)
-            try? await Task.sleep(for: .seconds(0.3))
-            _ = await waitForKey(panel)
-        }
+        func open() async { await openPanel(delegate) }
         func fieldEditorOwner() -> NSTextField? { (panel.firstResponder as? NSTextView)?.delegate as? NSTextField }
         func waitForRenameField() async {
             await waitUntil { tasks.renameField != nil && fieldEditorOwner() === tasks.renameField }
@@ -631,7 +642,7 @@ enum SelfTest {
         await waitForRenameField()
         typeText("Работа", into: panel)
         button?.performClick(nil)  // the icon closes the panel mid-edit
-        try? await Task.sleep(for: .seconds(0.3))
+        await waitUntil { !panel.isVisible }
         check("S-015 closing the panel while renaming a project saves the name",
               !panel.isVisible && workProject?.title == "Работа" && tasks.editing == nil)
 
@@ -779,7 +790,7 @@ enum SelfTest {
         let visibleBefore = tasks.visible
         let windowsBefore = NSApp.windows.filter(\.isVisible).count
         press(.delete, command: true, in: panel)
-        try? await Task.sleep(for: .seconds(0.3))
+        await waitUntil { projects.allSatisfy { $0.deletedAt != nil } }
         check("S-016 ⌘⌫ on a project deletes it, its subprojects and its open tasks softly, a deleted event per task",
               projects.count == 5 && !openInside.isEmpty && projects.allSatisfy { $0.deletedAt != nil }
               && openInside.allSatisfy { store.task($0)?.deletedAt != nil && events(.deleted, $0) == 1 }
@@ -809,7 +820,7 @@ enum SelfTest {
         let short = store.add("Кнопка", to: store.project(chain[4].uid))
         if let deep { tasks.select(task: deep.uid) }
         await synced()
-        try? await Task.sleep(for: .seconds(0.5))
+        await waitUntil { deep.map { tasks.truncated.contains(.task($0.uid)) } == true }
         func rowTip(_ task: TaskItem?) -> String? {
             guard let outline, let task, let row = outlineRows().firstIndex(of: .task(task.uid)) else { return nil }
             return outline.rowView(atRow: row, makeIfNecessary: false)?.toolTip
@@ -936,9 +947,9 @@ enum SelfTest {
 
     // MARK: Helpers
 
-    /// Waits up to a second for SwiftUI to show what an action asked for.
-    static func waitUntil(_ condition: () -> Bool) async {
-        for _ in 0..<20 where !condition() {
+    /// Waits up to `timeout` seconds (a second by default) for SwiftUI to show what an action asked for.
+    static func waitUntil(timeout: Double = 1, _ condition: () -> Bool) async {
+        for _ in 0..<Int(timeout / 0.05) where !condition() {
             try? await Task.sleep(for: .seconds(0.05))
         }
     }
@@ -962,6 +973,12 @@ enum SelfTest {
     }
 
     static func check(_ name: String, _ ok: Bool, _ detail: String = "") {
+        if let only {
+            let id = String(name.prefix(5))
+            // Undo (S-007) and unnamed checks belong to the story of their group.
+            let reported = isStoryID(id) && id != "S-007" ? only.contains(id) : !group.isDisjoint(with: only)
+            if !reported { return }
+        }
         count += 1
         if !ok { failures += 1 }
         print(ok ? "PASS \(name)" : "FAIL \(name)\(detail.isEmpty ? "" : ": \(detail)")")

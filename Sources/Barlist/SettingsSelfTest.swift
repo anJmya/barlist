@@ -35,6 +35,7 @@ extension SelfTest {
         check("S-040 the Settings window is key and Barlist is active", window.isKeyWindow && NSApp.isActive,
               "key \(window.isKeyWindow) active \(NSApp.isActive) front \(NSWorkspace.shared.frontmostApplication?.localizedName ?? "-")")
         // AppKit picks a first control when the window turns key; noInitialFocus clears it.
+        // No condition to wait for: AppKit settles the first responder after the window turns key.
         try? await Task.sleep(for: .seconds(0.3))
         let focus = window.firstResponder
         check("S-040 Settings opens with nothing focused (the recorder not selected)", focus == nil || focus === window,
@@ -49,14 +50,14 @@ extension SelfTest {
         controller.show(below: delegate.statusItem.anchor)
         _ = await waitForKey(controller.panel)
         tasks.showSettings()
-        try? await Task.sleep(for: .seconds(0.5))
+        await waitUntil { NSApp.windows.contains { $0.isVisible && $0.level == .normal } }
         // The panel and the status item sit on higher levels; Settings is the only ordinary window.
         let settingsWindows = NSApp.windows.filter { $0.isVisible && $0.level == .normal }
         check("S-040 opening again keeps one Settings window, in front", settingsWindows.count == 1 && window.isKeyWindow,
               "\(settingsWindows.count) windows")
 
         window.performClose(nil)
-        try? await Task.sleep(for: .seconds(0.5))
+        await waitUntil { !window.isVisible }
         check("S-040 closing Settings closes the window", !window.isVisible)
         if let frontBefore, frontBefore != me {
             check("S-040 closing Settings gives the keyboard back to \(frontBefore.localizedName ?? "the app before")",

@@ -44,7 +44,8 @@ extension SelfTest {
         press(.space, in: panel)
         check("S-043 «Никогда»: the done row first keeps its place", tasks.tree.children(of: .inbox).first == .task(top.uid)
               && store.task(top.uid)?.completedAt != nil)
-        try? await Task.sleep(for: .seconds(2.4))
+        // The app's own 2 s timer.
+        await waitUntil(timeout: 3) { tasks.tree.children(of: .inbox).first != .task(top.uid) }
         let inbox = tasks.tree.children(of: .inbox)
         check("S-043 «Никогда»: after 2 s it goes to the bottom of its list and stays, the selection on the row in its place",
               inbox.last == .task(top.uid) && inbox.first == .task(first.uid) && tasks.selection == .task(first.uid),

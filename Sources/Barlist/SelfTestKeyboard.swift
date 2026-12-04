@@ -8,11 +8,19 @@ extension SelfTest {
     static func openPanel(_ delegate: AppDelegate) async {
         let controller = delegate.panel!
         let panel = controller.panel!
-        if panel.isVisible { controller.close() }
-        try? await Task.sleep(for: .seconds(0.4))
+        await closePanel(controller)
         delegate.statusItem.item.button?.performClick(nil)
-        try? await Task.sleep(for: .seconds(0.3))
+        await waitUntil { panel.isVisible }
         _ = await waitForKey(panel)
+    }
+
+    /// Closes the panel and waits out the status item's guard against a
+    /// reopen right after the panel closed by itself (PanelController).
+    static func closePanel(_ controller: PanelController) async {
+        if controller.panel.isVisible { controller.close() }
+        await waitUntil { !controller.panel.isVisible }
+        let left = 0.35 - Date.now.timeIntervalSince(controller.lastAutoClose)
+        if left > 0 { try? await Task.sleep(for: .seconds(left)) }
     }
 
     static func fieldEditorOwner(_ panel: NSWindow) -> NSTextField? {

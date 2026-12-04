@@ -65,7 +65,8 @@ extension SelfTest {
         let onto = coordinator.proposal(item: innerItem, index: -1, location: nil)
         check("S-050 over a project the indicator is on the project (the row goes inside)",
               onto?.row == innerItem && onto?.childIndex == nil, "\(String(describing: onto))")
-        try? await Task.sleep(for: .seconds(TreeOutlineCoordinator.springDelay + 0.4))
+        // The outline's own spring-loading timer.
+        await waitUntil(timeout: TreeOutlineCoordinator.springDelay + 1) { tasks.isExpanded(innerItem) }
         await synced()
         check("S-050 a closed project opens while the row rests on it", tasks.isExpanded(innerItem) && rows().contains(.task(store.openTasks(in: inner).first?.uid ?? UUID())))
         coordinator.performDrop(item: innerItem, index: -1, location: nil)

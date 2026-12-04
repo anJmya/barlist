@@ -10,14 +10,7 @@ extension SelfTest {
         let tasks = delegate.tasks
         let history = tasks.history
         let store = tasks.store
-        let button = delegate.statusItem.item.button
-        func open() async {
-            if panel.isVisible { controller.close() }
-            try? await Task.sleep(for: .seconds(0.4))
-            button?.performClick(nil)
-            try? await Task.sleep(for: .seconds(0.3))
-            _ = await waitForKey(panel)
-        }
+        func open() async { await openPanel(delegate) }
 
         // S-020
         await open()
@@ -67,13 +60,7 @@ extension SelfTest {
         let panel = controller.panel!
         let tasks = delegate.tasks
         let history = tasks.history
-        func open() async {
-            if panel.isVisible { controller.close() }
-            try? await Task.sleep(for: .seconds(0.4))
-            delegate.statusItem.item.button?.performClick(nil)
-            try? await Task.sleep(for: .seconds(0.3))
-            _ = await waitForKey(panel)
-        }
+        func open() async { await openPanel(delegate) }
         func filterControl() -> NSSegmentedControl? {
             guard let content = panel.contentView else { return nil }
             return allViews(NSSegmentedControl.self, in: content).first { $0.segmentCount == 3 }
@@ -122,13 +109,7 @@ extension SelfTest {
         let tasks = delegate.tasks
         let history = tasks.history
         let store = tasks.store
-        func open() async {
-            if panel.isVisible { controller.close() }
-            try? await Task.sleep(for: .seconds(0.4))
-            delegate.statusItem.item.button?.performClick(nil)
-            try? await Task.sleep(for: .seconds(0.3))
-            _ = await waitForKey(panel)
-        }
+        func open() async { await openPanel(delegate) }
         func restoredEvents(_ uid: UUID) -> Int {
             ((try? store.context.fetch(FetchDescriptor<TaskEvent>())) ?? []).filter { $0.kind == .restored && $0.taskUID == uid }.count
         }
@@ -208,13 +189,7 @@ extension SelfTest {
         let tasks = delegate.tasks
         let history = tasks.history
         let store = tasks.store
-        func open() async {
-            if panel.isVisible { controller.close() }
-            try? await Task.sleep(for: .seconds(0.4))
-            delegate.statusItem.item.button?.performClick(nil)
-            try? await Task.sleep(for: .seconds(0.3))
-            _ = await waitForKey(panel)
-        }
+        func open() async { await openPanel(delegate) }
         func editingSearch() -> Bool {
             guard let field = history.searchField else { return false }
             return ((panel.firstResponder as? NSTextView)?.delegate as? NSSearchField) === field
@@ -281,13 +256,7 @@ extension SelfTest {
         let tasks = delegate.tasks
         let history = tasks.history
         let store = tasks.store
-        func open() async {
-            if panel.isVisible { controller.close() }
-            try? await Task.sleep(for: .seconds(0.4))
-            delegate.statusItem.item.button?.performClick(nil)
-            try? await Task.sleep(for: .seconds(0.3))
-            _ = await waitForKey(panel)
-        }
+        func open() async { await openPanel(delegate) }
         func clearItem() -> NSMenuItem? { FooterMenu.make(for: tasks).items.first { $0.title == "Очистить Историю…" } }
         func run(_ item: NSMenuItem?) {
             if let item, let action = item.action { NSApp.sendAction(action, to: item.target, from: item) }

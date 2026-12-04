@@ -11,8 +11,7 @@ extension SelfTest {
         let panel = controller.panel!
         let status = delegate.statusItem!
         let tasks = delegate.tasks
-        if panel.isVisible { controller.close() }
-        try? await Task.sleep(for: .seconds(0.4))
+        await closePanel(controller)
 
         check("S-030 the shortcut starts as ⌃⌥Space", KeyboardShortcuts.Name.togglePanel.initialShortcut == GlobalShortcut.standard)
         let shortcut = GlobalShortcut.current
@@ -32,7 +31,7 @@ extension SelfTest {
         let how = real ? "a real ⌃⌥Space" : "the shortcut's handler"
         let frontBefore = NSWorkspace.shared.frontmostApplication
         if !real { status.shortcutPressed() }
-        try? await Task.sleep(for: .seconds(0.4))
+        await waitUntil { panel.isVisible }
         let key = await waitForKey(panel)
         check("S-030 \(how) opens the panel under the icon", panel.isVisible && controller.state.isOpen, key.detail)
         await waitUntil { (panel.firstResponder as? NSTextView)?.delegate as? NSTextField === tasks.addField }
@@ -44,7 +43,7 @@ extension SelfTest {
 
         typeText("с хоткея", into: panel)
         if !(shortcut.map { pressShortcut($0) } ?? false) { status.shortcutPressed() }
-        try? await Task.sleep(for: .seconds(0.4))
+        await waitUntil { !panel.isVisible }
         check("S-030 pressing it again closes the panel", !panel.isVisible && !controller.state.isOpen)
         check("S-030 the keyboard goes back to the app before", NSWorkspace.shared.frontmostApplication == frontBefore && !panel.isKeyWindow,
               "front \(NSWorkspace.shared.frontmostApplication?.localizedName ?? "-")")
@@ -76,6 +75,7 @@ extension SelfTest {
         delegate.model.settingsTab = .general
         delegate.tasks.showSettings()
         await waitUntil { SettingsWindow.current?.isVisible == true }
+        // No condition to wait for: AppKit settles the first responder after the window turns key.
         try? await Task.sleep(for: .seconds(0.3))
         let recorder = SettingsWindow.current?.contentView.flatMap { findRecorder(in: $0) }
         // The placeholder in the Mac's language, read from the bundle build.sh copies;
@@ -89,13 +89,13 @@ extension SelfTest {
               "recorder \(recorder != nil) placeholder \(placeholder ?? "nil") expected \(expected ?? "nil")")
         check("S-041 Settings opens with the recorder not recording", recorder.map { SettingsWindow.current?.firstResponder !== $0.currentEditor() } ?? false)
         SettingsWindow.current?.close()
-        try? await Task.sleep(for: .seconds(0.3))
+        await waitUntil { SettingsWindow.current?.isVisible != true }
 
         // A new shortcut, stored the way the recorder stores it.
         let before = GlobalShortcut.current
         let new = Shortcut(.b, modifiers: [.control, .option])
         KeyboardShortcuts.setShortcut(new, for: .togglePanel)
-        try? await Task.sleep(for: .seconds(0.3))
+        await waitUntil { carbonRegistrationExists(new).held }
         check("S-041 the new shortcut holds a Carbon hot key at once", carbonRegistrationExists(new).held, carbonRegistrationExists(new).detail)
         if let before, before != new {
             check("S-041 the old shortcut is free again", !carbonRegistrationExists(before).held, carbonRegistrationExists(before).detail)
@@ -104,10 +104,9 @@ extension SelfTest {
         let stored = UserDefaults.standard.string(forKey: "KeyboardShortcuts_togglePanel")
             .flatMap { $0.data(using: .utf8) }.flatMap { try? JSONDecoder().decode(Shortcut.self, from: $0) }
         check("S-041 the new shortcut is saved for the next launch", stored == new, "\(stored.map(GlobalShortcut.text) ?? "nil")")
-        if panel.isVisible { controller.close() }
-        try? await Task.sleep(for: .seconds(0.4))
+        await closePanel(controller)
         if pressShortcut(new) {
-            try? await Task.sleep(for: .seconds(0.4))
+            await waitUntil { panel.isVisible }
             check("S-041 a real press of the new shortcut opens the panel", panel.isVisible)
             controller.close()
         } else {
@@ -116,12 +115,12 @@ extension SelfTest {
 
         // Cleared: no hot key, plain hint.
         KeyboardShortcuts.setShortcut(nil, for: .togglePanel)
-        try? await Task.sleep(for: .seconds(0.3))
+        await waitUntil { status.item.button?.toolTip == "Открыть Barlist" }
         check("S-041 a cleared shortcut leaves the plain hint", status.item.button?.toolTip == "Открыть Barlist")
 
         // Put the person's shortcut back.
         KeyboardShortcuts.setShortcut(before, for: .togglePanel)
-        try? await Task.sleep(for: .seconds(0.3))
+        await waitUntil { GlobalShortcut.current == before }
         check("S-041 the shortcut from before the test is back", GlobalShortcut.current == before)
     }
 

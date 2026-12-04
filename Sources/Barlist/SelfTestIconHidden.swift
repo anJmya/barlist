@@ -10,8 +10,7 @@ extension SelfTest {
         let panel = controller.panel!
         let status = delegate.statusItem!
         let tasks = delegate.tasks
-        if panel.isVisible { controller.close() }
-        try? await Task.sleep(for: .seconds(0.4))
+        await closePanel(controller)
 
         // What macOS 26 reports, measured on a 1710×1112 pt screen with a notch.
         let screen = NSRect(x: 0, y: 0, width: 1710, height: 1112)  // grid: ok screen and item frames measured on macOS 26
@@ -33,26 +32,25 @@ extension SelfTest {
         let shown = status.isOnMenuBar
         if shown {
             status.shortcutPressed()
-            try? await Task.sleep(for: .seconds(0.4))
+            await waitUntil { panel.isVisible }
             let anchor = status.anchor
             let gap = anchor.minY - panel.frame.maxY
             check("S-030 with the icon shown the shortcut opens the panel under it, with no hint",
                   panel.isVisible && gap >= 0 && gap <= 8 && !controller.state.showsIconHiddenHint,
                   "anchor \(anchor) panel \(panel.frame)")
-            controller.close()
-            try? await Task.sleep(for: .seconds(0.4))
+            await closePanel(controller)
         } else {
             print("NOTE macOS hides this run's status item (crowded menu bar): \(status.anchor); normal placement checked by math only")
         }
 
         // Hide the real item, as macOS does: its window moves off the screen.
         status.item.isVisible = false
-        for _ in 0..<30 where status.isOnMenuBar { try? await Task.sleep(for: .seconds(0.1)) }
+        await waitUntil(timeout: 3) { !status.isOnMenuBar }
         check("S-030 a hidden status item counts as hidden", !status.isOnMenuBar, "anchor \(status.anchor)")
 
         controller.state.resetIconHiddenHint()
         status.shortcutPressed()
-        try? await Task.sleep(for: .seconds(0.4))
+        await waitUntil { panel.isVisible }
         let key = await waitForKey(panel)
         let frame = panel.frame
         let home = NSScreen.screens.first { $0.frame.contains(frame) }
@@ -75,7 +73,7 @@ extension SelfTest {
         check("S-030 ✕ hides the hint", !controller.state.showsIconHiddenHint)
         if panel.isVisible {
             status.shortcutPressed()
-            try? await Task.sleep(for: .seconds(0.4))
+            await waitUntil { !panel.isVisible }
             check("S-030 the shortcut closes the panel with the icon hidden", !panel.isVisible)
         } else {
             print("NOTE the panel closed by itself before the second press: \(panel.lastDismissReason)")
@@ -85,16 +83,15 @@ extension SelfTest {
         // The icon comes back: the hint goes with it.
         status.item.isVisible = true
         controller.state.resetIconHiddenHint()
-        for _ in 0..<30 where !status.isOnMenuBar { try? await Task.sleep(for: .seconds(0.1)) }
+        await waitUntil(timeout: 3) { status.isOnMenuBar }
         if shown {
-            try? await Task.sleep(for: .seconds(0.4))
+            await closePanel(controller)
             status.shortcutPressed()
-            try? await Task.sleep(for: .seconds(0.4))
+            await waitUntil { panel.isVisible }
             check("S-030 with the icon back the panel hangs under it again, with no hint",
                   panel.isVisible && !controller.state.showsIconHiddenHint && status.anchor.minY - panel.frame.maxY >= 0,
                   "anchor \(status.anchor) panel \(panel.frame)")
-            controller.close()
-            try? await Task.sleep(for: .seconds(0.4))
+            await closePanel(controller)
         }
         check("S-030 the status item is visible again after the test", status.item.isVisible)
     }
